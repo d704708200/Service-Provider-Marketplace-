@@ -113,11 +113,31 @@ const resolveProviderStandardRate = (provider, options = {}) => {
   // Case 2: Specific Service ID requested (check provider custom service)
   if (serviceId) {
     const exactService = providerServices.find(
-      (s) => String(s._id) === String(serviceId)
+      (s) =>
+        s &&
+        String(s._id) === String(serviceId) &&
+        s.isActive !== false &&
+        (s.approvalStatus === undefined || s.approvalStatus === 'approved')
     );
     if (exactService) {
       const priceNum = Number(exactService.price);
       const priceType = normalizePricingType(exactService.priceType);
+      if (priceType === 'quote') {
+        const quoteAmount = Number.isFinite(priceNum) && priceNum > 0 ? priceNum : null;
+        return {
+          standardRate: {
+            amount: quoteAmount,
+            min: quoteAmount,
+            max: quoteAmount,
+            pricingType: 'quote',
+            sourceType: 'service',
+            tagId: null,
+            serviceId: exactService._id,
+            isStartingFrom: false
+          },
+          rateStatus: 'quote'
+        };
+      }
       if (Number.isFinite(priceNum) && priceNum > 0) {
         return {
           standardRate: {
@@ -133,6 +153,7 @@ const resolveProviderStandardRate = (provider, options = {}) => {
           rateStatus: 'available'
         };
       }
+      return { standardRate: null, rateStatus: 'not_configured' };
     }
   }
 
@@ -175,9 +196,12 @@ const resolveProviderStandardRate = (provider, options = {}) => {
       serviceId: null
     }));
 
-  // Extract rates from provider services (if any)
+  // Extract rates from active, approved, configured provider services (if any)
   const validServiceRates = (providerServices || [])
     .filter((s) => {
+      if (!s || s.isActive === false) return false;
+      if (s.approvalStatus !== undefined && s.approvalStatus !== 'approved') return false;
+      if (normalizePricingType(s.priceType) === 'quote') return false;
       if (categoryId) {
         const sCat = s.category?._id || s.category;
         if (sCat && String(sCat) !== String(categoryId)) return false;
@@ -192,8 +216,8 @@ const resolveProviderStandardRate = (provider, options = {}) => {
       serviceId: s._id
     }));
 
-  // Primary rates from provider serviceTags; fallback to custom provider services
-  const combinedRates = validTagRates.length > 0 ? validTagRates : validServiceRates;
+  // Combine all valid active, approved, configured rates across serviceTags and provider services
+  const combinedRates = [...validTagRates, ...validServiceRates];
 
   if (combinedRates.length > 0) {
     combinedRates.sort((a, b) => a.amount - b.amount);

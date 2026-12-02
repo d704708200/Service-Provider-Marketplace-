@@ -30,10 +30,15 @@ const getTrustedBookingPricing = (service, provider, resolvedTag) => {
   let pricingType = service?.priceType || 'fixed';
 
   if (provider) {
+    const providerOwnedServices =
+      service && service.provider && String(service.provider?._id || service.provider) === String(provider._id)
+        ? [service]
+        : [];
     const rateResult = resolveProviderStandardRate(provider, {
       categoryId: service?.category?._id || service?.category,
       tagId: resolvedTag?._id || resolvedTag,
-      serviceId: service?._id
+      serviceId: service?._id,
+      providerServices: providerOwnedServices
     });
 
     if (resolvedTag) {
