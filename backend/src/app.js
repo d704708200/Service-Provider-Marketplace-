@@ -24,6 +24,7 @@ const serviceRadiusRoutes = require('./routes/serviceRadiusRoutes');
 const settingRoutes = require('./routes/settingRoutes');
 const commissionRoutes = require('./routes/commissionRoutes');
 const cityAnalyticsRoutes = require('./routes/cityAnalyticsRoutes');
+const webhookRoutes = require('./routes/webhookRoutes');
 const { initializeFirebase, isFirebaseConfigured, getFirebaseProjectId } = require('./config/firebase');
 const emailService = require('./services/emailService');
 const {
@@ -55,6 +56,9 @@ app.use(
     crossOriginResourcePolicy: { policy: 'cross-origin' }
   })
 );
+
+// Razorpay & external payment webhooks (must be mounted BEFORE express.json() for raw body HMAC verification)
+app.use('/api/webhooks', webhookRoutes);
 
 // Body parsing middleware
 app.use(express.json({ limit: '10mb' }));

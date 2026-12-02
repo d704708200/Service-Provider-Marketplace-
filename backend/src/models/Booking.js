@@ -129,7 +129,7 @@ const bookingSchema = new mongoose.Schema(
       originalServiceAmount: { type: Number, default: 0, min: 0 },
       paymentStatus: {
         type: String,
-        enum: ['pending', 'paid', 'failed', 'not_applicable'],
+        enum: ['pending', 'paid', 'failed', 'refunded', 'not_applicable'],
         default: 'pending'
       },
       paymentMethod: {
@@ -142,7 +142,12 @@ const bookingSchema = new mongoose.Schema(
         razorpayPaymentId: { type: String, trim: true, default: null },
         razorpaySignature: { type: String, trim: true, default: null },
         paidAt: { type: Date, default: null },
-        failureReason: { type: String, trim: true, default: null }
+        failureReason: { type: String, trim: true, default: null },
+        refundId: { type: String, trim: true, default: null },
+        refundStatus: { type: String, trim: true, default: null },
+        refundAmount: { type: Number, default: 0, min: 0 },
+        refundedAt: { type: Date, default: null },
+        refundFailureReason: { type: String, trim: true, default: null }
       }
     },
     pricing: {
@@ -280,6 +285,11 @@ const bookingSchema = new mongoose.Schema(
       razorpaySignature: { type: String, trim: true, default: null },
       paidAt: { type: Date, default: null },
       failureReason: { type: String, trim: true, default: null },
+      refundId: { type: String, trim: true, default: null },
+      refundStatus: { type: String, trim: true, default: null },
+      refundAmount: { type: Number, default: 0, min: 0 },
+      refundedAt: { type: Date, default: null },
+      refundFailureReason: { type: String, trim: true, default: null },
       cashCollectedAmount: { type: Number, default: 0, min: 0 },
       cashConfirmedByProvider: { type: Boolean, default: false },
       cashConfirmedByProviderAt: { type: Date, default: null },
