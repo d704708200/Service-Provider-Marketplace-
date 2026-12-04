@@ -647,5 +647,25 @@ export const cityAnalyticsApi = {
   }
 };
 
+// Admin Refund Requests APIs
+export const refundApi = {
+  getAdminRefunds: async (params = {}) => {
+    const response = await api.get('/admin/refunds', { params });
+    return response.data;
+  },
+  getAdminRefundById: async (id) => {
+    const response = await api.get(`/admin/refunds/${id}`);
+    return response.data;
+  },
+  approveRefund: async (id) => {
+    const response = await api.post(`/admin/refunds/${id}/approve`);
+    return response.data;
+  },
+  rejectRefund: async (id, rejectionReason) => {
+    const response = await api.post(`/admin/refunds/${id}/reject`, { rejectionReason });
+    return response.data;
+  }
+};
+
 export default api;
 

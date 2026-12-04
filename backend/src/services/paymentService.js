@@ -226,6 +226,58 @@ const capturePayment = async (paymentId, amountInPaise, currency = 'INR') => {
 };
 
 /**
+ * Initiates a refund against a captured Razorpay payment
+ * @param {string} paymentId
+ * @param {Object} params
+ * @param {number} params.amountInPaise
+ * @param {Object} [params.notes]
+ * @param {string} [params.receipt]
+ * @returns {Promise<Object>}
+ */
+const createRefund = async (paymentId, { amountInPaise, notes = {}, receipt = null } = {}) => {
+  if (!paymentId) {
+    throw sanitizeRazorpayError(new Error('Payment ID is required to initiate a Razorpay refund'));
+  }
+  const paise = Math.round(Number(amountInPaise));
+  if (!Number.isFinite(paise) || paise <= 0) {
+    const err = new Error('Invalid refund amount in paise');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const instance = getRazorpayInstance();
+  const payload = {
+    amount: paise,
+    speed: 'normal',
+    notes
+  };
+  if (receipt) {
+    payload.receipt = String(receipt).slice(0, 40);
+  }
+
+  try {
+    return await instance.payments.refund(String(paymentId).trim(), payload);
+  } catch (err) {
+    throw sanitizeRazorpayError(err, `Failed to initiate refund for payment '${paymentId}'`);
+  }
+};
+
+/**
+ * Fetches refund details directly from Razorpay API
+ * @param {string} refundId
+ * @returns {Promise<Object>}
+ */
+const fetchRefund = async (refundId) => {
+  if (!refundId) throw new Error('Refund ID is required to fetch Razorpay refund details');
+  const instance = getRazorpayInstance();
+  try {
+    return await instance.refunds.fetch(String(refundId).trim());
+  } catch (err) {
+    throw sanitizeRazorpayError(err, `Failed to fetch refund '${refundId}' from Razorpay`);
+  }
+};
+
+/**
  * Fetches all payments associated with an order from Razorpay API
  * @param {string} orderId
  * @returns {Promise<Object>}
@@ -249,6 +301,8 @@ module.exports = {
   fetchPayment,
   fetchOrder,
   capturePayment,
+  createRefund,
+  fetchRefund,
   fetchOrderPayments,
   sanitizeRazorpayError
 };

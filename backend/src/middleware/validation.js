@@ -956,6 +956,8 @@ const validateCreateBooking = (req, res, next) => {
   next();
 };
 
+const { validateProviderCancellationPayload } = require('../constants/cancellationReasons');
+
 const validateCancelBooking = (req, res, next) => {
   const { cancellationReason } = req.body;
   if (cancellationReason !== undefined && typeof cancellationReason !== 'string') {
@@ -968,6 +970,22 @@ const validateCancelBooking = (req, res, next) => {
       }
     });
   }
+  next();
+};
+
+const validateProviderCancelBooking = (req, res, next) => {
+  const result = validateProviderCancellationPayload(req.body || {});
+  if (!result.valid) {
+    return res.status(400).json({
+      success: false,
+      error: {
+        message: result.error,
+        statusCode: 400,
+        timestamp: new Date().toISOString()
+      }
+    });
+  }
+  req.validatedCancellation = result;
   next();
 };
 
@@ -1812,6 +1830,7 @@ module.exports = {
   validateUpdateTopRatedStatus,
   validateCreateBooking,
   validateCancelBooking,
+  validateProviderCancelBooking,
   validateRejectBooking,
   validateUpdateCustomerProfile,
   validateCustomerAddress,

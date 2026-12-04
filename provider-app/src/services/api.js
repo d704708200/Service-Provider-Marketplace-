@@ -142,6 +142,14 @@ export const bookingApi = {
     const response = await api.patch(`/bookings/provider/${id}/reject`, { rejectionReason });
     return response.data;
   },
+  cancelBooking: async (id, { cancellationReasonCode, cancellationReason, cancellationAdditionalDetails }) => {
+    const response = await api.patch(`/bookings/provider/${id}/cancel`, {
+      cancellationReasonCode,
+      cancellationReason,
+      cancellationAdditionalDetails
+    });
+    return response.data;
+  },
   startService: async (id) => {
     const response = await api.patch(`/bookings/provider/${id}/start`);
     return response.data;

@@ -8,6 +8,7 @@ const Provider = require('../src/models/Provider');
 const ProviderWallet = require('../src/models/ProviderWallet');
 const WalletTransaction = require('../src/models/WalletTransaction');
 const WebhookEvent = require('../src/models/WebhookEvent');
+const RefundRequest = require('../src/models/RefundRequest');
 const walletService = require('../src/services/walletService');
 const notificationService = require('../src/services/notificationService');
 
@@ -130,6 +131,7 @@ const runTests = async () => {
   };
 
   WalletTransaction.findOne = async () => null;
+  RefundRequest.findOne = () => ({ sort: async () => null });
   Provider.findById = () => ({
     select: async () => ({ user: 'user_prov_1' })
   });

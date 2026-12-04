@@ -54,6 +54,7 @@ const BookingsPage = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [paymentStatusFilter, setPaymentStatusFilter] = useState('all');
+  const [cancellationReasonFilter, setCancellationReasonFilter] = useState('all');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [page, setPage] = useState(1);
@@ -90,6 +91,7 @@ const BookingsPage = () => {
       const params = { page, limit: 10 };
       if (statusFilter !== 'all') params.status = statusFilter;
       if (paymentStatusFilter !== 'all') params.paymentStatus = paymentStatusFilter;
+      if (cancellationReasonFilter !== 'all') params.cancellationReasonCode = cancellationReasonFilter;
       if (searchTerm.trim()) params.search = searchTerm.trim();
       if (startDate) params.startDate = startDate;
       if (endDate) params.endDate = endDate;
@@ -108,7 +110,7 @@ const BookingsPage = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [page, statusFilter, paymentStatusFilter, searchTerm, startDate, endDate]);
+  }, [page, statusFilter, paymentStatusFilter, cancellationReasonFilter, searchTerm, startDate, endDate]);
 
   useEffect(() => {
     fetchStats();
@@ -171,6 +173,7 @@ const BookingsPage = () => {
     setSearchTerm('');
     setStatusFilter('all');
     setPaymentStatusFilter('all');
+    setCancellationReasonFilter('all');
     setStartDate('');
     setEndDate('');
     setPage(1);
@@ -493,6 +496,35 @@ const BookingsPage = () => {
               Reset Filters
             </button>
           </div>
+        </div>
+
+        {/* Provider Cancellation Reason Filter */}
+        <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-100 text-xs">
+          <span className="font-semibold text-slate-500">Provider Cancellation Reason:</span>
+          <select
+            value={cancellationReasonFilter}
+            onChange={(e) => {
+              setCancellationReasonFilter(e.target.value);
+              setPage(1);
+            }}
+            className="px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          >
+            <option value="all">All Cancellation Reasons</option>
+            <option value="CUSTOMER_REQUESTED_CANCELLATION">Customer requested cancellation</option>
+            <option value="UNABLE_TO_CONTACT_CUSTOMER">Unable to contact customer</option>
+            <option value="INCORRECT_OR_INCOMPLETE_ADDRESS">Incorrect or incomplete service address</option>
+            <option value="OUTSIDE_SERVICE_AREA">Customer location outside my service area</option>
+            <option value="TOOLS_OR_MATERIALS_UNAVAILABLE">Required tools or materials unavailable</option>
+            <option value="MEDICAL_EMERGENCY">Medical emergency or sudden illness</option>
+            <option value="FAMILY_EMERGENCY">Family emergency</option>
+            <option value="VEHICLE_OR_TRANSPORT_ISSUE">Vehicle breakdown or transport issue</option>
+            <option value="PREVIOUS_JOB_DELAYED">Previous job taking longer than expected</option>
+            <option value="SAFETY_CONCERN_AT_LOCATION">Safety concern at service location</option>
+            <option value="SERVICE_REQUIREMENTS_DIFFER">Service requirements differ from booking details</option>
+            <option value="SEVERE_WEATHER_OR_UNSAFE_CONDITIONS">Severe weather or unsafe working conditions</option>
+            <option value="DUPLICATE_BOOKING">Duplicate booking</option>
+            <option value="OTHER">Other (please specify)</option>
+          </select>
         </div>
 
         {/* Date Range Selection Row */}
@@ -1126,9 +1158,44 @@ const BookingsPage = () => {
               </div>
 
               {selectedBooking.cancellationReason && (
-                <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-800 mt-2">
-                  <span className="font-bold">Cancellation Reason ({selectedBooking.cancelledBy}):</span>{' '}
-                  {selectedBooking.cancellationReason}
+                <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-900 mt-2 space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bold">
+                      Cancellation Reason ({selectedBooking.cancellationActorRole || selectedBooking.cancelledBy}):
+                    </span>
+                    {selectedBooking.cancelledByProvider && (
+                      <span className="text-[11px] font-semibold text-rose-700">
+                        Provider: {selectedBooking.cancelledByProvider.businessName || selectedBooking.cancelledByProvider.user?.name || selectedBooking.cancelledByProvider._id}
+                      </span>
+                    )}
+                  </div>
+                  <p className="font-medium">{selectedBooking.cancellationReason}</p>
+                  {selectedBooking.cancellationAdditionalDetails && (
+                    <p className="text-rose-800">
+                      <span className="font-semibold">Additional Details:</span>{' '}
+                      {selectedBooking.cancellationAdditionalDetails}
+                    </p>
+                  )}
+                  {(selectedBooking.cancelledAt || selectedBooking.statusTimestamps?.cancelledAt) && (
+                    <p className="text-[11px] text-rose-700">
+                      Cancelled At:{' '}
+                      {new Date(selectedBooking.cancelledAt || selectedBooking.statusTimestamps.cancelledAt).toLocaleString('en-IN')}
+                    </p>
+                  )}
+                  {Array.isArray(selectedBooking.cancellationAudit) && selectedBooking.cancellationAudit.length > 0 && (
+                    <div className="pt-1.5 border-t border-rose-200/70">
+                      <span className="font-bold text-[11px] uppercase text-rose-700 block mb-1">
+                        Cancellation Audit History
+                      </span>
+                      {selectedBooking.cancellationAudit.map((audit, idx) => (
+                        <div key={idx} className="text-[11px] text-rose-800">
+                          • [{audit.actorRole}] {audit.reason}
+                          {audit.additionalDetails ? ` — ${audit.additionalDetails}` : ''} (
+                          {audit.cancelledAt ? new Date(audit.cancelledAt).toLocaleString('en-IN') : ''})
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

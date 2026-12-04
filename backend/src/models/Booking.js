@@ -290,6 +290,21 @@ const bookingSchema = new mongoose.Schema(
       refundAmount: { type: Number, default: 0, min: 0 },
       refundedAt: { type: Date, default: null },
       refundFailureReason: { type: String, trim: true, default: null },
+      retryLockUntil: { type: Date, default: null },
+      paymentAttempts: [
+        {
+          orderId: { type: String, trim: true },
+          paymentId: { type: String, trim: true, default: null },
+          status: {
+            type: String,
+            enum: ['created', 'authorized', 'captured', 'failed'],
+            default: 'created'
+          },
+          failureReason: { type: String, trim: true, default: null },
+          createdAt: { type: Date, default: Date.now },
+          updatedAt: { type: Date, default: Date.now }
+        }
+      ],
       cashCollectedAmount: { type: Number, default: 0, min: 0 },
       cashConfirmedByProvider: { type: Boolean, default: false },
       cashConfirmedByProviderAt: { type: Date, default: null },
@@ -311,11 +326,80 @@ const bookingSchema = new mongoose.Schema(
       enum: ['customer', 'provider', 'admin', null],
       default: null
     },
+    cancelledByProvider: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Provider',
+      default: null
+    },
+    cancellationActorRole: {
+      type: String,
+      enum: ['CUSTOMER', 'PROVIDER', 'ADMIN', null],
+      default: null
+    },
+    cancellationReasonCode: {
+      type: String,
+      trim: true,
+      default: null
+    },
     cancellationReason: {
       type: String,
       trim: true,
       default: null
     },
+    cancellationAdditionalDetails: {
+      type: String,
+      trim: true,
+      maxlength: 500,
+      default: null
+    },
+    cancelledAt: {
+      type: Date,
+      default: null
+    },
+    cancellationAudit: [
+      {
+        actorRole: {
+          type: String,
+          enum: ['CUSTOMER', 'PROVIDER', 'ADMIN'],
+          required: true
+        },
+        actorUserId: {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: 'User',
+          default: null
+        },
+        providerId: {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: 'Provider',
+          default: null
+        },
+        reasonCode: {
+          type: String,
+          trim: true,
+          default: null
+        },
+        reason: {
+          type: String,
+          trim: true,
+          required: true
+        },
+        additionalDetails: {
+          type: String,
+          trim: true,
+          maxlength: 500,
+          default: null
+        },
+        previousStatus: {
+          type: String,
+          trim: true,
+          default: null
+        },
+        cancelledAt: {
+          type: Date,
+          default: Date.now
+        }
+      }
+    ],
     rejectionReason: {
       type: String,
       trim: true,

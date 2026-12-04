@@ -16,9 +16,10 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
-import { bookingApi, reviewApi } from '../../services/api';
+import { bookingApi, reviewApi, refundApi } from '../../services/api';
 import { openRazorpayCheckout } from '../../services/razorpayService';
 import { Header, Card, Badge, Button, LoadingScreen, ErrorView } from '../../components/common';
+import ApplyRefundModal from '../../components/booking/ApplyRefundModal';
 import { callPhoneNumber } from '../../utils/phoneUtils';
 import { getWarrantyContactStatus } from '../../utils/warrantyUtils';
 import { spacing, typography, borderRadius } from '../../theme';
@@ -46,6 +47,16 @@ const formatTimestamp = (rawDate) => {
     hour: '2-digit',
     minute: '2-digit'
   });
+};
+
+const REFUND_STATUS_META = {
+  REQUESTED: { label: 'Refund Requested', color: '#F59E0B', bg: 'rgba(245, 158, 11, 0.12)' },
+  UNDER_REVIEW: { label: 'Under Review', color: '#6366F1', bg: 'rgba(99, 102, 241, 0.12)' },
+  APPROVED: { label: 'Approved', color: '#3B82F6', bg: 'rgba(59, 130, 246, 0.12)' },
+  PROCESSING: { label: 'Processing', color: '#8B5CF6', bg: 'rgba(139, 92, 246, 0.12)' },
+  PROCESSED: { label: 'Refunded', color: '#10B981', bg: 'rgba(16, 185, 129, 0.12)' },
+  REJECTED: { label: 'Rejected', color: '#EF4444', bg: 'rgba(239, 68, 68, 0.12)' },
+  FAILED: { label: 'Failed', color: '#EF4444', bg: 'rgba(239, 68, 68, 0.12)' }
 };
 
 const formatAddress = (addr) => {
@@ -127,6 +138,101 @@ export default function BookingDetailScreen({ route, navigation }) {
   const [partsSubmitting, setPartsSubmitting] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
   const [showRejectInput, setShowRejectInput] = useState(false);
+
+  // Refund application states
+  const [showRefundModal, setShowRefundModal] = useState(false);
+  const [refundSubmitting, setRefundSubmitting] = useState(false);
+  const [refundError, setRefundError] = useState(null);
+
+  // Payment retry / reconciliation states
+  const [retryingPayment, setRetryingPayment] = useState(false);
+  const [verifyingPayment, setVerifyingPayment] = useState(false);
+
+  const handleRetryOrPayBooking = async () => {
+    if (!booking?._id || retryingPayment) return;
+    setRetryingPayment(true);
+    setVerifyingPayment(false);
+    try {
+      const retryRes = await bookingApi.retryPaymentOrder(booking._id);
+      if (!retryRes?.success || !retryRes.data) {
+        throw new Error(retryRes?.message || 'Could not initiate payment retry');
+      }
+
+      if (retryRes.data.reconciled || retryRes.data.alreadyPaid) {
+        Alert.alert('Payment Verified', retryRes.data.message || 'Your payment was captured and booking is now PAID.');
+        fetchDetail();
+        return;
+      }
+
+      if (retryRes.data.reconciling || retryRes.data.status === 'VERIFYING') {
+        setVerifyingPayment(true);
+        Alert.alert(
+          'Verifying Payment',
+          retryRes.data.message || 'Your previous payment attempt is being verified with Razorpay. Please check again shortly.'
+        );
+        fetchDetail();
+        return;
+      }
+
+      const checkoutResult = await openRazorpayCheckout({
+        orderData: retryRes.data,
+        description: `Payment for ${booking.service?.name || 'Service'} (${booking.bookingReference})`,
+        customerName: booking.customer?.user?.name || 'Customer',
+        customerPhone: booking.customer?.user?.phone || '',
+        customerEmail: booking.customer?.user?.email || '',
+        themeColor: '#7C3AED'
+      });
+
+      if (!checkoutResult?.success) {
+        const failReason = checkoutResult?.error?.isCancelled
+          ? 'Payment checkout cancelled by customer'
+          : (checkoutResult?.error?.description || 'Razorpay checkout failed');
+        await bookingApi.recordPaymentFailure(booking._id, failReason).catch(() => {});
+        Alert.alert(
+          checkoutResult?.error?.isCancelled ? 'Payment Cancelled' : 'Payment Failed',
+          checkoutResult?.error?.isCancelled
+            ? 'Payment checkout was cancelled. You can retry the payment anytime before service starts.'
+            : failReason
+        );
+        fetchDetail();
+        return;
+      }
+
+      const verifyRes = await bookingApi.verifyPayment(booking._id, checkoutResult.data);
+      if (verifyRes?.success) {
+        Alert.alert('Payment Successful', 'Your payment has been verified and marked as PAID.');
+        fetchDetail();
+      } else {
+        throw new Error(verifyRes?.message || 'Payment verification failed');
+      }
+    } catch (err) {
+      const msg = err.userMessage || err.response?.data?.error?.message || err.message || 'Could not process payment retry';
+      Alert.alert('Payment Error', msg);
+    } finally {
+      setRetryingPayment(false);
+    }
+  };
+
+  const handleSubmitRefund = async (payload) => {
+    if (!booking?._id || refundSubmitting) return;
+    setRefundSubmitting(true);
+    setRefundError(null);
+    try {
+      const res = await refundApi.applyForRefund(booking._id, payload);
+      if (res?.data) {
+        setBooking((prev) => (prev ? { ...prev, refundRequest: res.data } : prev));
+      }
+      setShowRefundModal(false);
+      Alert.alert('Refund Submitted', 'Refund request submitted successfully.');
+      fetchDetail();
+    } catch (err) {
+      setRefundError(
+        err.userMessage || err.response?.data?.error?.message || err.message || 'Could not submit refund request.'
+      );
+    } finally {
+      setRefundSubmitting(false);
+    }
+  };
 
   const fetchDetail = useCallback(async () => {
     const id = bookingId || booking?._id;
@@ -956,9 +1062,37 @@ export default function BookingDetailScreen({ route, navigation }) {
                   {booking.status === 'cancelled' ? 'Booking Cancelled' : 'Service Completed'}
                 </Text>
                 <Text style={styles.timelineTime}>
-                  {formatTimestamp(booking.statusTimestamps?.completedAt || booking.statusTimestamps?.cancelledAt) ||
+                  {formatTimestamp(booking.cancelledAt || booking.statusTimestamps?.completedAt || booking.statusTimestamps?.cancelledAt) ||
                     (booking.status === 'cancelled' ? 'Cancelled' : 'Pending completion')}
                 </Text>
+                {booking.status === 'cancelled' && booking.cancellationReason ? (
+                  <View
+                    style={{
+                      marginTop: 8,
+                      padding: 10,
+                      borderRadius: 10,
+                      backgroundColor: 'rgba(239, 68, 68, 0.08)',
+                      borderWidth: 1,
+                      borderColor: 'rgba(239, 68, 68, 0.25)'
+                    }}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#EF4444', marginBottom: 3 }}>
+                      {booking.cancelledBy === 'provider'
+                        ? 'Cancelled by Provider'
+                        : booking.cancelledBy === 'admin'
+                        ? 'Cancelled by Administration'
+                        : 'Cancelled by Customer'}
+                    </Text>
+                    <Text style={{ fontSize: 13, color: colors.textPrimary, fontWeight: '600' }}>
+                      Reason: {booking.cancellationReason}
+                    </Text>
+                    {booking.cancellationAdditionalDetails ? (
+                      <Text style={{ fontSize: 12, color: colors.textSecondary, marginTop: 4 }}>
+                        Details: {booking.cancellationAdditionalDetails}
+                      </Text>
+                    ) : null}
+                  </View>
+                ) : null}
               </View>
             </View>
           </View>
@@ -1007,18 +1141,168 @@ export default function BookingDetailScreen({ route, navigation }) {
           </Card>
         )}
 
-        {/* Contextual Actions (Cancel Booking for pending) */}
-        {booking.status === 'pending' && (
-          <View style={styles.actionSection}>
-            <Button
-              title={cancelling ? 'Cancelling...' : 'Cancel Booking Request'}
-              variant="danger"
-              loading={cancelling}
-              disabled={cancelling}
-              onPress={handleCancelBooking}
-            />
-          </View>
-        )}
+        {/* Eligible Payment Retry / Pay Now & Contextual Cancel Actions */}
+        {(() => {
+          const isEligibleStatus = ['pending', 'accepted'].includes(booking.status);
+          const isOnline = booking.paymentMethod === 'online';
+          const isFailed = booking.paymentStatus === 'failed';
+          const isCreatedOrPending = ['pending', 'created'].includes(booking.paymentStatus);
+          const canShowRetryOrPay = isEligibleStatus && isOnline && (isFailed || isCreatedOrPending);
+          const canCancel = booking.status === 'pending';
+
+          if (!canShowRetryOrPay && !canCancel) return null;
+
+          return (
+            <View style={[styles.actionSection, { gap: 10, paddingBottom: spacing.md }]}>
+              {canShowRetryOrPay && isFailed && (
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 8,
+                    padding: 12,
+                    borderRadius: 12,
+                    backgroundColor: verifyingPayment
+                      ? 'rgba(139, 92, 246, 0.12)'
+                      : 'rgba(239, 68, 68, 0.1)',
+                    borderWidth: 1,
+                    borderColor: verifyingPayment
+                      ? 'rgba(139, 92, 246, 0.35)'
+                      : 'rgba(239, 68, 68, 0.3)'
+                  }}
+                >
+                  <Ionicons
+                    name={verifyingPayment ? 'time-outline' : 'alert-circle-outline'}
+                    size={18}
+                    color={verifyingPayment ? '#7C3AED' : '#EF4444'}
+                  />
+                  <Text style={{ flex: 1, fontSize: 12, fontWeight: '600', color: colors.textPrimary }}>
+                    {verifyingPayment
+                      ? 'Verifying payment with Razorpay. Please wait a moment before retrying.'
+                      : 'Your previous payment attempt failed. You can retry the payment.'}
+                  </Text>
+                </View>
+              )}
+
+              {canShowRetryOrPay && !verifyingPayment && (
+                <Button
+                  title={
+                    retryingPayment
+                      ? 'Opening Razorpay...'
+                      : isFailed
+                      ? 'Retry Payment'
+                      : 'Pay Now'
+                  }
+                  variant="primary"
+                  loading={retryingPayment}
+                  disabled={retryingPayment || cancelling}
+                  onPress={handleRetryOrPayBooking}
+                />
+              )}
+
+              {canCancel && (
+                <Button
+                  title={cancelling ? 'Cancelling...' : 'Cancel Booking Request'}
+                  variant="danger"
+                  loading={cancelling}
+                  disabled={cancelling || retryingPayment}
+                  onPress={handleCancelBooking}
+                />
+              )}
+            </View>
+          );
+        })()}
+
+        {/* Refund Status Card (when refund request exists or booking is refunded) */}
+        {(booking.refundRequest || booking.paymentStatus === 'refunded') && (() => {
+          const req = booking.refundRequest;
+          const statusKey = req?.refundStatus || (booking.paymentStatus === 'refunded' ? 'PROCESSED' : 'REQUESTED');
+          const meta = REFUND_STATUS_META[statusKey] || REFUND_STATUS_META.REQUESTED;
+          const displayAmount = req?.approvedAmount || req?.eligibleAmount || booking.paymentDetails?.refundAmount || booking.pricing?.totalAmount || 0;
+          const rzpRef = req?.razorpayRefundId || booking.paymentDetails?.refundId;
+
+          return (
+            <Card style={styles.card}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                <Text style={styles.cardSectionTitle}>Refund Status</Text>
+                <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: meta.bg }}>
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: meta.color }}>{meta.label}</Text>
+                </View>
+              </View>
+
+              <View style={{ gap: 6 }}>
+                <Text style={{ fontSize: 13, color: colors.textPrimary, fontWeight: '600' }}>
+                  Refund Amount: ₹{Number(displayAmount).toLocaleString('en-IN')}
+                </Text>
+                {req?.requestedAt && (
+                  <Text style={{ fontSize: 12, color: colors.textSecondary }}>
+                    Requested: {formatTimestamp(req.requestedAt)}
+                  </Text>
+                )}
+                {(req?.updatedAt || req?.processedAt || booking.paymentDetails?.refundedAt) && (
+                  <Text style={{ fontSize: 12, color: colors.textSecondary }}>
+                    Last Updated: {formatTimestamp(req?.processedAt || req?.updatedAt || booking.paymentDetails?.refundedAt)}
+                  </Text>
+                )}
+                {rzpRef && (
+                  <Text style={{ fontSize: 12, color: colors.textSecondary }}>
+                    Razorpay Refund Ref: {rzpRef}
+                  </Text>
+                )}
+                {req?.refundReason && (
+                  <Text style={{ fontSize: 12, color: colors.textSecondary }}>
+                    Reason: {req.refundReason}
+                  </Text>
+                )}
+                {statusKey === 'REJECTED' && req?.rejectionReason && (
+                  <Text style={{ fontSize: 12, color: '#EF4444', fontWeight: '600', marginTop: 4 }}>
+                    Rejection Reason: {req.rejectionReason}
+                  </Text>
+                )}
+                {statusKey === 'FAILED' && (req?.failureReason || booking.paymentDetails?.refundFailureReason) && (
+                  <Text style={{ fontSize: 12, color: '#EF4444', fontWeight: '600', marginTop: 4 }}>
+                    Failure Details: {req?.failureReason || booking.paymentDetails?.refundFailureReason}
+                  </Text>
+                )}
+              </View>
+            </Card>
+          );
+        })()}
+
+        {/* Apply for Refund Button (Bottom of Booking Details, strict eligibility enforced) */}
+        {(() => {
+          const isCancelledByProvider =
+            booking.status === 'cancelled' &&
+            (booking.cancelledBy === 'provider' || booking.cancellationActorRole === 'PROVIDER');
+          const isOnlinePaidCaptured =
+            booking.paymentMethod === 'online' &&
+            booking.paymentStatus === 'paid' &&
+            Boolean(booking.paymentDetails?.razorpayPaymentId);
+          const notAlreadyRefunded =
+            booking.paymentStatus !== 'refunded' &&
+            booking.refundRequest?.refundStatus !== 'PROCESSED';
+
+          if (
+            isCancelledByProvider &&
+            isOnlinePaidCaptured &&
+            notAlreadyRefunded &&
+            !booking.refundRequest
+          ) {
+            return (
+              <View style={styles.actionSection}>
+                <Button
+                  title="Apply for Refund"
+                  variant="primary"
+                  onPress={() => {
+                    setRefundError(null);
+                    setShowRefundModal(true);
+                  }}
+                />
+              </View>
+            );
+          }
+          return null;
+        })()}
       </ScrollView>
 
       {/* Review Submission Modal */}
@@ -1088,6 +1372,16 @@ export default function BookingDetailScreen({ route, navigation }) {
           </View>
         </View>
       </Modal>
+
+      {/* Customer Refund Application Modal */}
+      <ApplyRefundModal
+        visible={showRefundModal}
+        booking={booking}
+        submitting={refundSubmitting}
+        errorMessage={refundError}
+        onClose={() => setShowRefundModal(false)}
+        onSubmitRefund={handleSubmitRefund}
+      />
     </View>
   );
 }

@@ -16,6 +16,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { bookingApi } from '../../services/api';
 import { useRequests } from '../../context/RequestContext';
 import { Header, Card, Badge, Button, LoadingScreen, ErrorView } from '../../components/common';
+import CancelBookingModal from '../../components/booking/CancelBookingModal';
 import { spacing, typography, borderRadius, shadows } from '../../theme';
 
 export default function BookingDetailScreen({ route, navigation }) {
@@ -42,6 +43,30 @@ export default function BookingDetailScreen({ route, navigation }) {
   const [teamNotes, setTeamNotes] = useState('');
   const [teamReason, setTeamReason] = useState('');
   const [teamSubmitting, setTeamSubmitting] = useState(false);
+
+  // Provider Booking Cancellation Modal state
+  const [showCancelModal, setShowCancelModal] = useState(false);
+  const [cancelSubmitting, setCancelSubmitting] = useState(false);
+  const [cancelError, setCancelError] = useState(null);
+
+  const handleProviderCancelBooking = async (payload) => {
+    if (!booking?._id || cancelSubmitting) return;
+    setCancelSubmitting(true);
+    setCancelError(null);
+    try {
+      const res = await bookingApi.cancelBooking(booking._id, payload);
+      if (res?.data) {
+        setBooking(res.data);
+      }
+      setShowCancelModal(false);
+      Alert.alert('Booking Cancelled', 'The booking has been cancelled and the customer has been notified.');
+      fetchDetail();
+    } catch (err) {
+      setCancelError(err.userMessage || err.response?.data?.error?.message || err.message || 'Could not cancel booking.');
+    } finally {
+      setCancelSubmitting(false);
+    }
+  };
 
   const openTeamModal = () => {
     if (booking?.serviceTeam?.totalCount) {
@@ -979,6 +1004,29 @@ export default function BookingDetailScreen({ route, navigation }) {
               </Text>
             </View>
           )}
+          {(booking.cancelledAt || booking.statusTimestamps?.cancelledAt) && (
+            <View style={styles.timelineRow}>
+              <Text style={styles.timelineLabel}>Cancelled At</Text>
+              <Text style={[styles.timelineVal, { color: '#EF4444' }]}>
+                {new Date(booking.cancelledAt || booking.statusTimestamps.cancelledAt).toLocaleString()}
+              </Text>
+            </View>
+          )}
+          {booking.status === 'cancelled' && booking.cancellationReason && (
+            <View style={[styles.rejectionBox, { marginTop: 10 }]}>
+              <Text style={[styles.rejectionText, { fontWeight: '700', marginBottom: 4 }]}>
+                Cancelled by {booking.cancellationActorRole || (booking.cancelledBy || 'provider').toUpperCase()}
+              </Text>
+              <Text style={styles.rejectionText}>
+                Reason: {booking.cancellationReason}
+              </Text>
+              {booking.cancellationAdditionalDetails ? (
+                <Text style={[styles.rejectionText, { marginTop: 4 }]}>
+                  Details: {booking.cancellationAdditionalDetails}
+                </Text>
+              ) : null}
+            </View>
+          )}
         </Card>
       </ScrollView>
 
@@ -1000,14 +1048,27 @@ export default function BookingDetailScreen({ route, navigation }) {
           )}
 
           {booking.status === 'accepted' && (
-            <Button
-              title={actionLoading ? 'Starting...' : 'Start Service (In Progress)'}
-              variant="primary"
-              loading={actionLoading}
-              disabled={actionLoading}
-              onPress={handleStartService}
-              style={styles.actionBtn}
-            />
+            <View style={{ flex: 1, flexDirection: 'row', gap: 10 }}>
+              <Button
+                title="Cancel Booking"
+                variant="outline"
+                disabled={actionLoading}
+                onPress={() => {
+                  setCancelError(null);
+                  setShowCancelModal(true);
+                }}
+                style={[styles.actionBtn, { flex: 0.9, borderColor: '#EF4444' }]}
+                textStyle={{ color: '#EF4444' }}
+              />
+              <Button
+                title={actionLoading ? 'Starting...' : 'Start Service'}
+                variant="primary"
+                loading={actionLoading}
+                disabled={actionLoading}
+                onPress={handleStartService}
+                style={[styles.actionBtn, { flex: 1.1 }]}
+              />
+            </View>
           )}
 
           {booking.status === 'completed' && booking.paymentStatus !== 'paid' && (
@@ -1528,6 +1589,15 @@ export default function BookingDetailScreen({ route, navigation }) {
           </View>
         </View>
       )}
+      {/* Provider Cancellation Reason Modal */}
+      <CancelBookingModal
+        visible={showCancelModal}
+        booking={booking}
+        submitting={cancelSubmitting}
+        errorMessage={cancelError}
+        onClose={() => setShowCancelModal(false)}
+        onConfirmCancel={handleProviderCancelBooking}
+      />
     </View>
   );
 }

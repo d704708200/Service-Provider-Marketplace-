@@ -147,6 +147,30 @@ const rejectProviderBooking = async (req, res, next) => {
   }
 };
 
+const cancelProviderBooking = async (req, res, next) => {
+  try {
+    const payload = req.validatedCancellation
+      ? {
+          cancellationReasonCode: req.validatedCancellation.code,
+          cancellationReason: req.validatedCancellation.reason,
+          cancellationAdditionalDetails: req.validatedCancellation.additionalDetails
+        }
+      : req.body;
+    const booking = await bookingService.cancelBookingByProvider(
+      req.user._id,
+      req.params.id,
+      payload
+    );
+    res.status(200).json({
+      success: true,
+      message: 'Booking cancelled successfully',
+      data: booking
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 const startProviderService = async (req, res, next) => {
   try {
     const booking = await bookingService.startServiceByProvider(req.user._id, req.params.id);
@@ -235,6 +259,23 @@ const createPaymentOrder = async (req, res, next) => {
       success: true,
       message: 'Razorpay order created successfully',
       data: orderData
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const retryPaymentOrder = async (req, res, next) => {
+  try {
+    const result = await bookingService.retryBookingPayment(req.user._id, req.params.id);
+    res.status(200).json({
+      success: true,
+      message: result.reconciled
+        ? 'Payment reconciled successfully'
+        : result.reconciling
+        ? 'Verifying previous payment attempt'
+        : 'Razorpay retry order created successfully',
+      data: result
     });
   } catch (error) {
     next(error);
@@ -454,6 +495,7 @@ module.exports = {
   getProviderBookingById,
   acceptProviderBooking,
   rejectProviderBooking,
+  cancelProviderBooking,
   startProviderService,
   completeProviderService,
   getAdminBookings,
@@ -461,6 +503,7 @@ module.exports = {
   getAdminBookingById,
   cancelAdminBooking,
   createPaymentOrder,
+  retryPaymentOrder,
   verifyPayment,
   selectPostServicePaymentChoice,
   recordPaymentFailure,

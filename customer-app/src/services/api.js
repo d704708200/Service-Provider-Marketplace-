@@ -227,6 +227,10 @@ export const bookingApi = {
     const response = await api.post(`/bookings/customer/${id}/payment/order`);
     return response.data;
   },
+  retryPaymentOrder: async (id) => {
+    const response = await api.post(`/bookings/customer/${id}/payment/retry`);
+    return response.data;
+  },
   verifyPayment: async (id, paymentData) => {
     const response = await api.post(`/bookings/customer/${id}/payment/verify`, paymentData);
     return response.data;
@@ -265,6 +269,22 @@ export const bookingApi = {
   },
   reportCashPaymentDispute: async (id, disputeReason) => {
     const response = await api.post(`/bookings/customer/${id}/cash/dispute`, { disputeReason });
+    return response.data;
+  }
+};
+
+// Customer Refund APIs
+export const refundApi = {
+  applyForRefund: async (bookingId, payload) => {
+    const response = await api.post(`/refunds/customer/bookings/${bookingId}`, payload);
+    return response.data;
+  },
+  getBookingRefund: async (bookingId) => {
+    const response = await api.get(`/refunds/customer/bookings/${bookingId}`);
+    return response.data;
+  },
+  getMyRefunds: async () => {
+    const response = await api.get('/refunds/customer');
     return response.data;
   }
 };

@@ -7,6 +7,7 @@ const {
   validateObjectId,
   validateCreateBooking,
   validateCancelBooking,
+  validateProviderCancelBooking,
   validateRejectBooking,
   validateVerifyPayment,
   validateSubmitSpareParts,
@@ -123,6 +124,15 @@ router.post(
   bookingController.createPaymentOrder
 );
 
+// Retry / reconcile Razorpay payment order for eligible customer booking
+router.post(
+  '/customer/:id/payment/retry',
+  authenticate,
+  requireRole('customer'),
+  validateObjectId('id'),
+  bookingController.retryPaymentOrder
+);
+
 // Verify Razorpay payment signature for customer booking
 router.post(
   '/customer/:id/payment/verify',
@@ -199,6 +209,16 @@ router.patch(
   validateObjectId('id'),
   validateRejectBooking,
   bookingController.rejectProviderBooking
+);
+
+// Cancel accepted booking (provider with mandatory reason & audit trail)
+router.patch(
+  '/provider/:id/cancel',
+  authenticate,
+  requireRole('provider'),
+  validateObjectId('id'),
+  validateProviderCancelBooking,
+  bookingController.cancelProviderBooking
 );
 
 // Start service (accepted -> in_progress)

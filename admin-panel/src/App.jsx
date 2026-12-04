@@ -25,6 +25,7 @@ import ServiceRadiusPage from './pages/locations/ServiceRadiusPage';
 import ReportsPage from './pages/reports/ReportsPage';
 import SettingsPage from './pages/settings/SettingsPage';
 import WalletsPage from './pages/wallets/WalletsPage';
+import RefundsPage from './pages/refunds/RefundsPage';
 import NotFound from './pages/NotFound';
 
 function App() {
@@ -58,6 +59,7 @@ function App() {
               <Route path="/service-radii" element={<ServiceRadiusPage />} />
               <Route path="/reports" element={<ReportsPage />} />
               <Route path="/wallets" element={<WalletsPage />} />
+              <Route path="/refunds" element={<RefundsPage />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="*" element={<NotFound />} />
             </Route>

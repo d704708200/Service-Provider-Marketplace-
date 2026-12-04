@@ -15,6 +15,7 @@ const serviceRadiusService = require('./serviceRadiusService');
 const { calculateHaversineDistanceKm, isValidGeoJsonCoordinates } = require('../utils/geoUtils');
 const { applyWarrantyContactPolicy, getWarrantyContactStatus } = require('../utils/warrantyUtils');
 const { resolveProviderStandardRate } = require('../utils/pricingUtils');
+const { validateProviderCancellationPayload } = require('../constants/cancellationReasons');
 
 /**
  * Generate unique, human-readable booking reference (e.g. BK-20261013-A1B2)
@@ -782,9 +783,23 @@ const getCustomerBookingById = async (userId, bookingId, query = {}) => {
     throw err;
   }
 
-  return applyWarrantyContactPolicy(booking, {
+  const result = applyWarrantyContactPolicy(booking, {
     gracePeriodDays: query?.gracePeriodDays ? parseInt(query.gracePeriodDays, 10) : undefined
   });
+
+  try {
+    const RefundRequest = require('../models/RefundRequest');
+    const refundReq = await RefundRequest.findOne({ bookingId: booking._id })
+      .sort({ createdAt: -1 })
+      .lean();
+    if (refundReq) {
+      result.refundRequest = refundReq;
+    }
+  } catch (err) {
+    // Non-blocking fallback
+  }
+
+  return result;
 };
 
 /**
@@ -833,10 +848,21 @@ const cancelBookingByCustomer = async (userId, bookingId, cancellationReason) =>
     throw err;
   }
 
+  const now = new Date();
   booking.status = 'cancelled';
   booking.cancelledBy = 'customer';
+  booking.cancellationActorRole = 'CUSTOMER';
   booking.cancellationReason = (cancellationReason || 'Customer requested cancellation').trim();
-  booking.statusTimestamps.cancelledAt = new Date();
+  booking.cancelledAt = now;
+  booking.statusTimestamps.cancelledAt = now;
+  booking.cancellationAudit = booking.cancellationAudit || [];
+  booking.cancellationAudit.push({
+    actorRole: 'CUSTOMER',
+    actorUserId: userId,
+    reason: booking.cancellationReason,
+    previousStatus: 'accepted',
+    cancelledAt: now
+  });
   await booking.save();
 
   // Reverse commissions in independent ledger
@@ -1519,6 +1545,12 @@ const getAdminBookings = async (query = {}) => {
   if (query.bookingMode && query.bookingMode !== 'all') {
     filter.bookingMode = query.bookingMode;
   }
+  if (query.cancelledBy && query.cancelledBy !== 'all') {
+    filter.cancelledBy = query.cancelledBy;
+  }
+  if (query.cancellationReasonCode && query.cancellationReasonCode !== 'all') {
+    filter.cancellationReasonCode = query.cancellationReasonCode;
+  }
 
   // Date range filters (by scheduledDate or createdAt)
   if (query.startDate || query.endDate) {
@@ -1596,6 +1628,11 @@ const getAdminBookings = async (query = {}) => {
       .populate({
         path: 'customer',
         populate: { path: 'user', select: 'name email phone avatar' }
+      })
+      .populate({
+        path: 'cancelledByProvider',
+        select: 'businessName',
+        populate: { path: 'user', select: 'name email phone' }
       })
       .sort({ createdAt: -1 })
       .skip(skip)
@@ -1712,6 +1749,11 @@ const getAdminBookingById = async (bookingId) => {
       path: 'customer',
       populate: { path: 'user', select: 'name email phone avatar' }
     })
+    .populate({
+      path: 'cancelledByProvider',
+      select: 'businessName',
+      populate: { path: 'user', select: 'name email phone' }
+    })
     .lean();
 
   if (!booking) {
@@ -1750,10 +1792,21 @@ const cancelBookingByAdmin = async (bookingId, cancellationReason) => {
     throw err;
   }
 
+  const now = new Date();
+  const prevStatus = booking.status;
   booking.status = 'cancelled';
   booking.cancelledBy = 'admin';
+  booking.cancellationActorRole = 'ADMIN';
   booking.cancellationReason = (cancellationReason || 'Cancelled by platform administrator').trim();
-  booking.statusTimestamps.cancelledAt = new Date();
+  booking.cancelledAt = now;
+  booking.statusTimestamps.cancelledAt = now;
+  booking.cancellationAudit = booking.cancellationAudit || [];
+  booking.cancellationAudit.push({
+    actorRole: 'ADMIN',
+    reason: booking.cancellationReason,
+    previousStatus: prevStatus,
+    cancelledAt: now
+  });
   await booking.save();
 
   // Reverse commissions in independent ledger
@@ -1888,6 +1941,213 @@ const createPaymentOrder = async (userId, bookingId) => {
       phone: (await User.findById(userId))?.phone || ''
     }
   };
+};
+
+/**
+ * Reconciles and creates a fresh Razorpay order for an eligible booking payment retry.
+ */
+const retryBookingPayment = async (userId, bookingId) => {
+  const customer = await Customer.findOne({ user: userId });
+  if (!customer) {
+    const err = new Error('Customer profile not found');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const booking = await Booking.findById(bookingId).populate('service', 'name price');
+  if (!booking) {
+    const err = new Error(`Booking with ID '${bookingId}' not found`);
+    err.statusCode = 404;
+    throw err;
+  }
+
+  if (booking.customer.toString() !== customer._id.toString()) {
+    const err = new Error('Access denied: You do not own this booking');
+    err.statusCode = 403;
+    throw err;
+  }
+
+  if (!['pending', 'accepted'].includes(booking.status)) {
+    const err = new Error(`Payment retry is not allowed for '${booking.status}' bookings`);
+    err.statusCode = 400;
+    throw err;
+  }
+
+  if (booking.paymentMethod !== 'online') {
+    const err = new Error('Payment retry is only available for online Razorpay bookings');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  if (booking.paymentStatus === 'paid' || booking.paymentStatus === 'refunded') {
+    const err = new Error(`This booking payment is already ${booking.paymentStatus}`);
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const totalAmount = Number(booking.pricing?.totalAmount || booking.service?.price || 0);
+  if (!Number.isFinite(totalAmount) || totalAmount <= 0) {
+    const err = new Error('Invalid booking amount for online payment');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  // Reconcile any existing Razorpay order before creating a new charge
+  const existingOrderId = booking.paymentDetails?.razorpayOrderId;
+  if (existingOrderId) {
+    try {
+      const WebhookEvent = require('../models/WebhookEvent');
+      const capturedWebhook = await WebhookEvent.findOne({
+        provider: 'razorpay',
+        orderId: existingOrderId,
+        event: { $in: ['payment.captured', 'order.paid'] },
+        status: 'processed'
+      });
+      if (capturedWebhook) {
+        booking.paymentStatus = 'paid';
+        booking.paymentDetails.razorpayPaymentId =
+          capturedWebhook.paymentId || booking.paymentDetails.razorpayPaymentId;
+        booking.paymentDetails.paidAt = booking.paymentDetails.paidAt || new Date();
+        booking.paymentDetails.failureReason = null;
+        await booking.save();
+        return {
+          reconciled: true,
+          alreadyPaid: true,
+          status: 'PAID',
+          message: 'Payment was already captured and has been reconciled.',
+          booking
+        };
+      }
+    } catch (_) {
+      // Non-blocking webhook lookup
+    }
+
+    try {
+      const paymentsList = await paymentService.fetchOrderPayments(existingOrderId);
+      const items = Array.isArray(paymentsList?.items) ? paymentsList.items : [];
+      const captured = items.find((p) => p.status === 'captured');
+      if (captured) {
+        booking.paymentStatus = 'paid';
+        if (!booking.paymentDetails) booking.paymentDetails = {};
+        booking.paymentDetails.razorpayPaymentId = captured.id;
+        booking.paymentDetails.paidAt = new Date();
+        booking.paymentDetails.failureReason = null;
+        await booking.save();
+        return {
+          reconciled: true,
+          alreadyPaid: true,
+          status: 'PAID',
+          message: 'Your previous payment was captured at Razorpay. Booking updated to PAID.',
+          booking
+        };
+      }
+
+      const authorized = items.find((p) => p.status === 'authorized');
+      if (authorized) {
+        return {
+          reconciling: true,
+          alreadyPaid: false,
+          status: 'VERIFYING',
+          message: 'A previous payment attempt is currently being verified with Razorpay.'
+        };
+      }
+    } catch (gatewayErr) {
+      if (gatewayErr.statusCode === 400) throw gatewayErr;
+      // In non-production/test mode with mock order IDs, allow fresh retry creation
+    }
+  }
+
+  // Acquire atomic retry lock (15s window) to prevent simultaneous duplicate retry orders
+  const now = new Date();
+  const lockExpiry = new Date(now.getTime() + 15000);
+  const locked = await Booking.findOneAndUpdate(
+    {
+      _id: booking._id,
+      customer: customer._id,
+      $or: [
+        { 'paymentDetails.retryLockUntil': null },
+        { 'paymentDetails.retryLockUntil': { $exists: false } },
+        { 'paymentDetails.retryLockUntil': { $lt: now } }
+      ]
+    },
+    { $set: { 'paymentDetails.retryLockUntil': lockExpiry } },
+    { new: true }
+  );
+
+  if (!locked) {
+    const err = new Error('A payment retry is already in progress. Please wait a moment.');
+    err.statusCode = 409;
+    throw err;
+  }
+
+  try {
+    const { keyId } = paymentService.getSanitizedRazorpayConfig();
+    const attemptNumber = (booking.paymentDetails?.paymentAttempts?.length || 0) + 1;
+    const order = await paymentService.createOrder({
+      amountInRupees: totalAmount,
+      receipt: `${booking.bookingReference}-R${attemptNumber}`,
+      notes: {
+        bookingId: booking._id.toString(),
+        bookingReference: booking.bookingReference,
+        customerId: customer._id.toString(),
+        retryAttempt: String(attemptNumber)
+      }
+    });
+
+    const attempts = Array.isArray(booking.paymentDetails?.paymentAttempts)
+      ? [...booking.paymentDetails.paymentAttempts]
+      : [];
+    if (existingOrderId && !attempts.some((a) => a.orderId === existingOrderId)) {
+      attempts.push({
+        orderId: existingOrderId,
+        paymentId: booking.paymentDetails?.razorpayPaymentId || null,
+        status: booking.paymentStatus === 'failed' ? 'failed' : 'created',
+        failureReason: booking.paymentDetails?.failureReason || null,
+        createdAt: now,
+        updatedAt: now
+      });
+    }
+    attempts.push({
+      orderId: order.id,
+      paymentId: null,
+      status: 'created',
+      failureReason: null,
+      createdAt: now,
+      updatedAt: now
+    });
+
+    await Booking.findByIdAndUpdate(booking._id, {
+      $set: {
+        paymentMethod: 'online',
+        postServicePaymentChoice: 'online',
+        'paymentDetails.razorpayOrderId': order.id,
+        'paymentDetails.razorpayPaymentId': null,
+        'paymentDetails.razorpaySignature': null,
+        'paymentDetails.failureReason': null,
+        'paymentDetails.retryLockUntil': null,
+        'paymentDetails.paymentAttempts': attempts
+      }
+    });
+
+    const userDoc = await User.findById(userId).select('name phone email');
+    return {
+      orderId: order.id,
+      amount: order.amount,
+      currency: order.currency || 'INR',
+      keyId,
+      bookingReference: booking.bookingReference,
+      customer: {
+        name: userDoc?.name || 'Customer',
+        phone: userDoc?.phone || '',
+        email: userDoc?.email || ''
+      }
+    };
+  } catch (err) {
+    await Booking.findByIdAndUpdate(booking._id, {
+      $set: { 'paymentDetails.retryLockUntil': null }
+    }).catch(() => {});
+    throw err;
+  }
 };
 
 /**
@@ -3007,12 +3267,171 @@ const selectPostServicePaymentChoice = async (userId, bookingId, choice) => {
   return booking;
 };
 
+/**
+ * Provider cancels an accepted booking with mandatory validated reason & audit trail
+ */
+const cancelBookingByProvider = async (userId, bookingId, payload = {}) => {
+  const validation = validateProviderCancellationPayload(payload);
+  if (!validation.valid) {
+    const err = new Error(validation.error);
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const provider = await Provider.findOne({ user: userId });
+  if (!provider) {
+    const err = new Error('Provider profile not found');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const booking = await Booking.findById(bookingId);
+  if (!booking) {
+    const err = new Error(`Booking with ID '${bookingId}' not found`);
+    err.statusCode = 404;
+    throw err;
+  }
+
+  if (!booking.provider || booking.provider.toString() !== provider._id.toString()) {
+    const err = new Error('Access denied: You are not assigned to this booking');
+    err.statusCode = 403;
+    throw err;
+  }
+
+  if (booking.status === 'completed') {
+    const err = new Error('Cannot cancel a completed booking');
+    err.statusCode = 400;
+    throw err;
+  }
+  if (booking.status === 'cancelled') {
+    const err = new Error('This booking has already been cancelled');
+    err.statusCode = 400;
+    throw err;
+  }
+  if (booking.status === 'rejected') {
+    const err = new Error('Cannot cancel a rejected booking');
+    err.statusCode = 400;
+    throw err;
+  }
+  if (booking.status === 'pending') {
+    const err = new Error('Pending booking requests must be declined rather than cancelled');
+    err.statusCode = 400;
+    throw err;
+  }
+  if (booking.status === 'in_progress') {
+    const err = new Error(
+      'Cannot cancel a service that is currently in progress. Please contact support or administration if an emergency occurs.'
+    );
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const now = new Date();
+  const auditEntry = {
+    actorRole: 'PROVIDER',
+    actorUserId: userId,
+    providerId: provider._id,
+    reasonCode: validation.code,
+    reason: validation.reason,
+    additionalDetails: validation.additionalDetails,
+    previousStatus: booking.status,
+    cancelledAt: now
+  };
+
+  const updatedBooking = await Booking.findOneAndUpdate(
+    {
+      _id: bookingId,
+      provider: provider._id,
+      status: 'accepted'
+    },
+    {
+      $set: {
+        status: 'cancelled',
+        cancelledBy: 'provider',
+        cancelledByProvider: provider._id,
+        cancellationActorRole: 'PROVIDER',
+        cancellationReasonCode: validation.code,
+        cancellationReason: validation.reason,
+        cancellationAdditionalDetails: validation.additionalDetails,
+        cancelledAt: now,
+        'statusTimestamps.cancelledAt': now
+      },
+      $push: {
+        cancellationAudit: auditEntry
+      }
+    },
+    { new: true }
+  );
+
+  if (!updatedBooking) {
+    const err = new Error('Booking has already been cancelled or its status has changed');
+    err.statusCode = 409;
+    throw err;
+  }
+
+  // Reverse any non-deducted pending/calculated commissions cleanly (never marks commission as deducted)
+  try {
+    const commissionLedgerService = require('./commissionLedgerService');
+    await commissionLedgerService.reverseOrRefundBookingCommissions(updatedBooking._id, {
+      reason: validation.additionalDetails
+        ? `${validation.reason} — ${validation.additionalDetails}`
+        : validation.reason,
+      isRefund: false,
+      role: 'provider'
+    });
+  } catch (commErr) {
+    console.warn('[PROVIDER_CANCEL_COMMISSION_REVERSE_WARN]', commErr.message);
+  }
+
+  // Notify customer with the provider's cancellation reason (without internal admin notes)
+  try {
+    const custDoc = await Customer.findById(updatedBooking.customer).select('user');
+    if (custDoc?.user) {
+      const reasonSummary = validation.additionalDetails
+        ? `${validation.reason} (${validation.additionalDetails})`
+        : validation.reason;
+      await notificationService.sendNotification({
+        recipientIds: [custDoc.user],
+        title: `Booking Cancelled by Provider: ${updatedBooking.bookingReference}`,
+        body: `Your booking ${updatedBooking.bookingReference} was cancelled by the provider. Reason: ${reasonSummary}.`,
+        type: 'booking',
+        data: {
+          bookingId: updatedBooking._id.toString(),
+          bookingReference: updatedBooking.bookingReference,
+          status: 'cancelled',
+          cancelledBy: 'provider',
+          cancellationReasonCode: validation.code,
+          cancellationReason: validation.reason,
+          cancellationAdditionalDetails: validation.additionalDetails || ''
+        },
+        bookingId: updatedBooking._id,
+        idempotencyKey: `booking_prov_cancelled_${updatedBooking._id}`
+      });
+    }
+  } catch (notifErr) {
+    console.error('[BOOKING_PROVIDER_CANCEL_NOTIFICATION_ERROR]', notifErr.message);
+  }
+
+  return await Booking.findById(updatedBooking._id)
+    .populate('service', 'name price priceType estimatedDurationMinutes')
+    .populate({
+      path: 'customer',
+      populate: { path: 'user', select: 'name phone avatar' }
+    })
+    .populate({
+      path: 'provider',
+      select: 'businessName rating',
+      populate: { path: 'user', select: 'name phone' }
+    });
+};
+
 module.exports = {
   createBooking,
   getTrustedBookingPricing,
   getCustomerBookings,
   getCustomerBookingById,
   cancelBookingByCustomer,
+  cancelBookingByProvider,
   getProviderRequests,
   getProviderHistory,
   getProviderBookingById,
@@ -3025,6 +3444,7 @@ module.exports = {
   getAdminBookingById,
   cancelBookingByAdmin,
   createPaymentOrder,
+  retryBookingPayment,
   verifyPayment,
   selectPostServicePaymentChoice,
   recordPaymentFailure,

@@ -6,7 +6,8 @@ import {
   FlatList,
   RefreshControl,
   TouchableOpacity,
-  ScrollView
+  ScrollView,
+  Alert
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
@@ -14,6 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
 import { bookingApi } from '../../services/api';
 import { Header, Card, Badge, LoadingScreen, ErrorView, EmptyState } from '../../components/common';
+import CancelBookingModal from '../../components/booking/CancelBookingModal';
 import { spacing, typography, borderRadius } from '../../theme';
 
 const STATUS_FILTERS = [
@@ -34,6 +36,25 @@ export default function HistoryScreen({ navigation }) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
+  const [cancelTarget, setCancelTarget] = useState(null);
+  const [cancelSubmitting, setCancelSubmitting] = useState(false);
+  const [cancelError, setCancelError] = useState(null);
+
+  const handleCancelFromHistory = async (payload) => {
+    if (!cancelTarget?._id || cancelSubmitting) return;
+    setCancelSubmitting(true);
+    setCancelError(null);
+    try {
+      await bookingApi.cancelBooking(cancelTarget._id, payload);
+      setCancelTarget(null);
+      Alert.alert('Booking Cancelled', 'The booking has been cancelled and the customer has been notified.');
+      fetchHistory();
+    } catch (err) {
+      setCancelError(err.userMessage || err.response?.data?.error?.message || err.message || 'Could not cancel booking.');
+    } finally {
+      setCancelSubmitting(false);
+    }
+  };
 
   const fetchHistory = useCallback(async () => {
     try {
@@ -125,9 +146,31 @@ export default function HistoryScreen({ navigation }) {
           <Text style={styles.price}>
             ₹{item.pricing?.totalAmount?.toLocaleString('en-IN') || 0}
           </Text>
-          <View style={styles.viewRow}>
-            <Text style={styles.viewText}>View Details</Text>
-            <Ionicons name="chevron-forward" size={14} color="#A78BFA" />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            {item.status === 'accepted' && (
+              <TouchableOpacity
+                onPress={() => {
+                  setCancelError(null);
+                  setCancelTarget(item);
+                }}
+                style={{
+                  paddingHorizontal: 10,
+                  paddingVertical: 5,
+                  borderRadius: 8,
+                  borderWidth: 1,
+                  borderColor: '#EF4444'
+                }}
+                activeOpacity={0.75}
+              >
+                <Text style={{ fontSize: 12, fontWeight: '700', color: '#EF4444' }}>
+                  Cancel Booking
+                </Text>
+              </TouchableOpacity>
+            )}
+            <View style={styles.viewRow}>
+              <Text style={styles.viewText}>View Details</Text>
+              <Ionicons name="chevron-forward" size={14} color="#A78BFA" />
+            </View>
           </View>
         </View>
       </Card>
@@ -202,6 +245,14 @@ export default function HistoryScreen({ navigation }) {
           }
         />
       )}
+      <CancelBookingModal
+        visible={Boolean(cancelTarget)}
+        booking={cancelTarget}
+        submitting={cancelSubmitting}
+        errorMessage={cancelError}
+        onClose={() => setCancelTarget(null)}
+        onConfirmCancel={handleCancelFromHistory}
+      />
     </View>
   );
 }

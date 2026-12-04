@@ -19,7 +19,8 @@ import {
   Shield,
   SlidersHorizontal,
   Wallet,
-  Building2
+  Building2,
+  RotateCcw
 } from 'lucide-react';
 
 const navItems = [
@@ -38,6 +39,7 @@ const navItems = [
   { name: 'Service Areas', path: '/locations', icon: MapPin },
   { name: 'Service Radius (KM)', path: '/service-radii', icon: Compass },
   { name: 'Wallets & Payouts', path: '/wallets', icon: Wallet },
+  { name: 'Refund Requests', path: '/refunds', icon: RotateCcw },
   { name: 'Reports', path: '/reports', icon: BarChart3 },
   { name: 'Settings', path: '/settings', icon: Settings }
 ];

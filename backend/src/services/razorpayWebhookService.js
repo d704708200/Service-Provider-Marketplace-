@@ -450,7 +450,7 @@ const handlePaymentFailedEvent = async (context, target) => {
 };
 
 const handleRefundEvent = async (context, target) => {
-  const { event, refundEntity, refundId } = context;
+  const { event, refundEntity, refundId, paymentId } = context;
   const refundAmount = refundEntity?.amount ? Number(refundEntity.amount) / 100 : 0;
 
   if (!target.booking) {
@@ -466,11 +466,17 @@ const handleRefundEvent = async (context, target) => {
   if (refundId) detailsTarget.refundId = refundId;
   if (refundAmount > 0) detailsTarget.refundAmount = refundAmount;
 
+  const failureReason =
+    refundEntity?.error_description ||
+    refundEntity?.error_reason ||
+    'Refund failed at Razorpay gateway';
+
   if (event === 'refund.created') {
     detailsTarget.refundStatus = 'created';
   } else if (event === 'refund.processed') {
     detailsTarget.refundStatus = 'processed';
     detailsTarget.refundedAt = new Date();
+    detailsTarget.refundFailureReason = null;
     if (target.entityType === 'customer_spare_parts') {
       booking.spareParts.paymentStatus = 'refunded';
     } else {
@@ -478,11 +484,33 @@ const handleRefundEvent = async (context, target) => {
     }
   } else if (event === 'refund.failed') {
     detailsTarget.refundStatus = 'failed';
-    detailsTarget.refundFailureReason =
-      refundEntity?.speed_processed || 'Refund failed at Razorpay gateway';
+    detailsTarget.refundFailureReason = failureReason;
   }
 
   await booking.save();
+
+  try {
+    const refundService = require('./refundService');
+    const updatedReq = await refundService.handleRefundWebhookUpdate({
+      event,
+      refundId,
+      paymentId,
+      refundAmountRupees: refundAmount > 0 ? refundAmount : undefined,
+      failureReason
+    });
+
+    if (event === 'refund.processed' && !updatedReq) {
+      const commissionLedgerService = require('./commissionLedgerService');
+      await commissionLedgerService.reverseOrRefundBookingCommissions(booking._id, {
+        isRefund: true,
+        reference: refundId,
+        role: 'admin',
+        reason: 'Customer refund processed via Razorpay webhook'
+      });
+    }
+  } catch (refundSyncErr) {
+    console.warn('[WEBHOOK_REFUND_SYNC_WARN]', refundSyncErr.message);
+  }
 
   return {
     status: 'processed',
