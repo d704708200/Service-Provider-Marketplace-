@@ -55,7 +55,7 @@ const getPublicServices = async (query = {}) => {
   }
 
   const services = await Service.find(filter)
-    .populate('category', 'name slug icon isActive')
+    .populate('category', 'name slug icon iconImageUrl isActive')
     .sort(sortOption)
     .lean();
 
@@ -104,7 +104,7 @@ const getAdminServices = async (query = {}) => {
 
   const [services, total] = await Promise.all([
     Service.find(filter)
-      .populate('category', 'name slug icon isActive')
+      .populate('category', 'name slug icon iconImageUrl isActive')
       .populate('provider', 'businessName rating')
       .sort({ createdAt: -1 })
       .skip(skip)
@@ -146,7 +146,7 @@ const getAdminServices = async (query = {}) => {
  */
 const getServiceById = async (serviceId) => {
   const service = await Service.findById(serviceId)
-    .populate('category', 'name slug icon isActive description')
+    .populate('category', 'name slug icon iconImageUrl isActive description')
     .populate('provider', 'businessName rating experienceYears')
     .lean();
 
@@ -242,7 +242,7 @@ const createService = async (data) => {
   });
 
   const populatedService = await Service.findById(newService._id)
-    .populate('category', 'name slug icon isActive')
+    .populate('category', 'name slug icon iconImageUrl isActive')
     .populate('provider', 'businessName rating')
     .lean();
 
@@ -332,7 +332,7 @@ const updateService = async (serviceId, data) => {
 
   const [populatedService, bookingsCount] = await Promise.all([
     Service.findById(service._id)
-      .populate('category', 'name slug icon isActive')
+      .populate('category', 'name slug icon iconImageUrl isActive')
       .populate('provider', 'businessName rating')
       .lean(),
     Booking.countDocuments({ service: service._id })
@@ -371,7 +371,7 @@ const updateServiceStatus = async (serviceId, isActive) => {
 
   const [populatedService, bookingsCount] = await Promise.all([
     Service.findById(service._id)
-      .populate('category', 'name slug icon isActive')
+      .populate('category', 'name slug icon iconImageUrl isActive')
       .populate('provider', 'businessName rating')
       .lean(),
     Booking.countDocuments({ service: service._id })

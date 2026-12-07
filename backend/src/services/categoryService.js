@@ -64,7 +64,7 @@ const getPublicCategories = async (query = {}) => {
   }
 
   const queryBuilder = Category.find(filter)
-    .select('name slug description icon image isActive displayOrder showInQuickServices quickServicesOrder showInPopularServices popularServicesOrder')
+    .select('name slug description icon iconImageUrl image isActive displayOrder showInQuickServices quickServicesOrder showInPopularServices popularServicesOrder')
     .sort(sortOption);
 
   if (query.limit && !Number.isNaN(Number(query.limit))) {

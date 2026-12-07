@@ -100,7 +100,7 @@ const listTags = async (query = {}) => {
 
   const [tags, total] = await Promise.all([
     ServiceTag.find(filter)
-      .populate('category', 'name slug icon image isActive')
+      .populate('category', 'name slug icon iconImageUrl image isActive')
       .sort(sortOption)
       .skip(skip)
       .limit(limitNum)
@@ -159,7 +159,7 @@ const getTagById = async (id) => {
     throw err;
   }
 
-  const tag = await ServiceTag.findById(id).populate('category', 'name slug icon image isActive').lean();
+  const tag = await ServiceTag.findById(id).populate('category', 'name slug icon iconImageUrl image isActive').lean();
   if (!tag) {
     const err = new Error('Service tag not found');
     err.statusCode = 404;
@@ -252,7 +252,7 @@ const createTag = async (tagData) => {
     isArchived: false
   });
 
-  return tag.populate('category', 'name slug icon image isActive');
+  return tag.populate('category', 'name slug icon iconImageUrl image isActive');
 };
 
 /**
@@ -316,7 +316,7 @@ const updateTag = async (id, updateData) => {
   if (updateData.isArchived !== undefined) tag.isArchived = Boolean(updateData.isArchived);
 
   await tag.save();
-  return tag.populate('category', 'name slug icon image isActive');
+  return tag.populate('category', 'name slug icon iconImageUrl image isActive');
 };
 
 /**
@@ -344,7 +344,7 @@ const updateTagStatus = async (id, statusData) => {
   }
 
   await tag.save();
-  return tag.populate('category', 'name slug icon image isActive');
+  return tag.populate('category', 'name slug icon iconImageUrl image isActive');
 };
 
 /**
@@ -482,7 +482,7 @@ const getTagsForCategory = async (categoryId) => {
     catId = cat._id;
   }
 
-  const category = await Category.findById(catId).select('name slug icon image isActive').lean();
+  const category = await Category.findById(catId).select('name slug icon iconImageUrl image isActive').lean();
   if (!category || category.isActive === false) {
     return { category: null, tags: [], subcategories: [] };
   }
@@ -527,7 +527,7 @@ const getProviderServicesAndTags = async (userId) => {
     isActive: true,
     isArchived: false
   })
-    .populate('category', 'name slug icon isActive')
+    .populate('category', 'name slug icon iconImageUrl isActive')
     .sort({ 'category.name': 1, 'subcategory.name': 1, displayOrder: 1, name: 1 })
     .lean();
 
