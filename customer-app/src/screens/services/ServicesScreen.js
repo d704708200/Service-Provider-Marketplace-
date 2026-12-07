@@ -171,13 +171,25 @@ export default function ServicesScreen({ navigation }) {
               }
               activeOpacity={0.7}
             >
-              <CategoryIcon
-                iconImageUrl={cat.iconImageUrl}
-                icon={cat.icon}
-                name={cat.name}
-                size={15}
-                color={selectedCategory === cat._id ? '#FFFFFF' : '#A78BFA'}
-              />
+              <View
+                style={{
+                  width: 22,
+                  height: 22,
+                  borderRadius: 11,
+                  overflow: 'hidden',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }}
+              >
+                <CategoryIcon
+                  iconImageUrl={cat.iconImageUrl}
+                  icon={cat.icon}
+                  name={cat.name}
+                  size={15}
+                  circleSize={22}
+                  color={selectedCategory === cat._id ? '#FFFFFF' : '#A78BFA'}
+                />
+              </View>
               <Text
                 style={[
                   styles.chipText,

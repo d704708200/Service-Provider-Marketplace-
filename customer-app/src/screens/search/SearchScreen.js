@@ -361,7 +361,8 @@ export default function SearchScreen({ navigation }) {
                       iconImageUrl={item.iconImageUrl}
                       icon={item.icon}
                       name={item.label}
-                      size={20}
+                      size={22}
+                      circleSize={46}
                       color={isSelected ? '#FFFFFF' : '#A78BFA'}
                     />
                   </View>
@@ -585,9 +586,10 @@ const createStyles = (colors, isDark) => StyleSheet.create({
     justifyContent: 'center'
   },
   categoryIconCircle: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    overflow: 'hidden',
     backgroundColor: isDark ? '#241F36' : colors.cardSecondary,
     alignItems: 'center',
     justifyContent: 'center',

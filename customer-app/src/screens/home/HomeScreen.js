@@ -327,7 +327,8 @@ export default function HomeScreen({ navigation }) {
                       iconImageUrl={item.iconImageUrl}
                       icon={item.icon}
                       name={item.name}
-                      size={20}
+                      size={23}
+                      circleSize={48}
                       color="#A78BFA"
                     />
                   </View>
@@ -383,7 +384,8 @@ export default function HomeScreen({ navigation }) {
                         iconImageUrl={item.iconImageUrl || categoryObj?.iconImageUrl}
                         icon={item.icon || categoryObj?.icon}
                         name={item.name}
-                        size={20}
+                        size={23}
+                        circleSize={48}
                         color="#A78BFA"
                       />
                     </View>
@@ -605,7 +607,8 @@ export default function HomeScreen({ navigation }) {
                     iconImageUrl={item.iconImageUrl}
                     icon={item.icon}
                     name={item.name}
-                    size={18}
+                    size={22}
+                    circleSize={46}
                     color="#A78BFA"
                   />
                 </View>
@@ -831,9 +834,10 @@ const createStyles = (colors, isDark) => StyleSheet.create({
     alignItems: 'center'
   },
   quickIconCircle: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    overflow: 'hidden',
     backgroundColor: isDark ? '#241F36' : colors.cardSecondary,
     alignItems: 'center',
     justifyContent: 'center',
@@ -866,9 +870,10 @@ const createStyles = (colors, isDark) => StyleSheet.create({
     alignItems: 'center'
   },
   popularIconCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    overflow: 'hidden',
     backgroundColor: isDark ? '#241F36' : colors.cardSecondary,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1054,9 +1059,10 @@ const createStyles = (colors, isDark) => StyleSheet.create({
     marginBottom: 8
   },
   allServiceIconCircle: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    overflow: 'hidden',
     backgroundColor: isDark ? '#241F36' : colors.cardSecondary,
     alignItems: 'center',
     justifyContent: 'center',
