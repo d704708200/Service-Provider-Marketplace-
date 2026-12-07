@@ -84,11 +84,72 @@ const isValidGeoJsonCoordinates = (coordinates, allowZero = false) => {
   return isValidLongitude(lng, allowZero) && isValidLatitude(lat, allowZero);
 };
 
+/**
+ * Geocode a manual address or PIN code via OpenStreetMap Nominatim.
+ * Returns { coordinates: [lng, lat], formattedAddress } or null if not found.
+ */
+const geocodeAddressQuery = async (address) => {
+  if (!address || typeof address !== 'object') return null;
+
+  const queryParts = [
+    address.formattedAddress,
+    address.street,
+    address.locality,
+    address.city,
+    address.state,
+    address.zipCode || address.postalCode,
+    address.country || 'India',
+  ]
+    .map((part) => (typeof part === 'string' ? part.trim() : ''))
+    .filter(Boolean);
+
+  // Deduplicate parts while preserving order
+  const uniqueParts = [...new Set(queryParts)];
+  if (uniqueParts.length === 0) return null;
+
+  const query = uniqueParts.join(', ');
+  const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(
+    query
+  )}&addressdetails=1&limit=1`;
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5000);
+
+  try {
+    const response = await fetch(url, {
+      headers: {
+        'User-Agent': 'MendrooServiceMarketplace/1.0',
+        Accept: 'application/json',
+      },
+      signal: controller.signal,
+    });
+
+    if (!response.ok) return null;
+    const results = await response.json();
+    if (!Array.isArray(results) || results.length === 0) return null;
+
+    const top = results[0];
+    const lat = Number(top.lat);
+    const lng = Number(top.lon);
+    if (!isValidGeoJsonCoordinates([lng, lat], false)) return null;
+
+    return {
+      coordinates: [lng, lat],
+      formattedAddress: top.display_name || query,
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+};
+
 module.exports = {
   EARTH_RADIUS_KM,
   calculateHaversineDistanceKm,
   isValidLatitude,
   isValidLongitude,
-  isValidGeoJsonCoordinates
+  isValidGeoJsonCoordinates,
+  geocodeAddressQuery
 };
 

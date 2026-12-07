@@ -20,10 +20,8 @@ import { useNotifications } from '../../context/NotificationContext';
 import { categoryApi, serviceApi, providerApi, bannerApi, homeBannerApi } from '../../services/api';
 import HomeSliderBanner from '../../components/home/HomeSliderBanner';
 import { formatRating } from '../../utils/formatters';
-import { getValidCategoryIcon } from '../../utils/categoryIcons';
+import { CategoryIcon } from '../../components/common';
 import colors from '../../theme/colors';
-
-const resolveIconName = (icon, name) => getValidCategoryIcon(icon, name);
 
 export default function HomeScreen({ navigation }) {
   const insets = useSafeAreaInsets();
@@ -325,7 +323,13 @@ export default function HomeScreen({ navigation }) {
                   activeOpacity={0.7}
                 >
                   <View style={styles.quickIconCircle}>
-                    <Ionicons name={resolveIconName(item.icon, item.name)} size={18} color="#A78BFA" />
+                    <CategoryIcon
+                      iconImageUrl={item.iconImageUrl}
+                      icon={item.icon}
+                      name={item.name}
+                      size={20}
+                      color="#A78BFA"
+                    />
                   </View>
                   <Text style={styles.quickServiceTitle} numberOfLines={1}>{item.name}</Text>
                   <Text style={styles.quickServiceSubtitle} numberOfLines={1}>
@@ -375,7 +379,13 @@ export default function HomeScreen({ navigation }) {
                     activeOpacity={0.7}
                   >
                     <View style={styles.popularIconCircle}>
-                      <Ionicons name={resolveIconName(item.icon || categoryObj?.icon, item.name)} size={18} color="#A78BFA" />
+                      <CategoryIcon
+                        iconImageUrl={item.iconImageUrl || categoryObj?.iconImageUrl}
+                        icon={item.icon || categoryObj?.icon}
+                        name={item.name}
+                        size={20}
+                        color="#A78BFA"
+                      />
                     </View>
                     <Text style={styles.popularCardTitle} numberOfLines={1}>{item.name}</Text>
                     <Text style={styles.popularPriceFrom}>

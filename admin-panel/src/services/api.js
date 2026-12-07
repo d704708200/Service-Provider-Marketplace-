@@ -158,6 +158,17 @@ export const categoryApi = {
   deleteCategory: async (id) => {
     const response = await api.delete(`/categories/${id}`);
     return response.data;
+  },
+  uploadCategoryIcon: async (formData, onUploadProgress) => {
+    const response = await api.post('/categories/admin/upload-icon', formData, {
+      onUploadProgress: (progressEvent) => {
+        if (typeof onUploadProgress === 'function' && progressEvent.total) {
+          const percent = Math.round((progressEvent.loaded * 100) / progressEvent.total);
+          onUploadProgress(percent);
+        }
+      }
+    });
+    return response.data;
   }
 };
 

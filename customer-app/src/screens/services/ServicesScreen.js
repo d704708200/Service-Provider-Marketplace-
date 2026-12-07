@@ -12,7 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
 import { serviceApi, categoryApi } from '../../services/api';
-import { Input, Card, Badge, LoadingScreen, ErrorView, EmptyState } from '../../components/common';
+import { Input, Card, Badge, LoadingScreen, ErrorView, EmptyState, CategoryIcon } from '../../components/common';
 import { spacing, typography, borderRadius } from '../../theme';
 import { PRICING_TYPES, PRICING_LABELS } from '../../constants';
 
@@ -161,12 +161,23 @@ export default function ServicesScreen({ navigation }) {
           {categories.map((cat) => (
             <TouchableOpacity
               key={cat._id}
-              style={[styles.chip, selectedCategory === cat._id && styles.activeChip]}
+              style={[
+                styles.chip,
+                { flexDirection: 'row', alignItems: 'center', gap: 6 },
+                selectedCategory === cat._id && styles.activeChip
+              ]}
               onPress={() =>
                 setSelectedCategory(selectedCategory === cat._id ? null : cat._id)
               }
               activeOpacity={0.7}
             >
+              <CategoryIcon
+                iconImageUrl={cat.iconImageUrl}
+                icon={cat.icon}
+                name={cat.name}
+                size={15}
+                color={selectedCategory === cat._id ? '#FFFFFF' : '#A78BFA'}
+              />
               <Text
                 style={[
                   styles.chipText,

@@ -52,6 +52,19 @@ const getCategoryById = async (req, res, next) => {
   }
 };
 
+const uploadCategoryIcon = async (req, res, next) => {
+  try {
+    const result = await categoryService.uploadCategoryIconAsset(req.file);
+    res.status(200).json({
+      success: true,
+      message: 'Category icon uploaded successfully',
+      data: result
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 /**
  * POST /api/categories
  * Admin-only: create new category
@@ -124,6 +137,7 @@ module.exports = {
   getPublicCategories,
   getAdminCategories,
   getCategoryById,
+  uploadCategoryIcon,
   createCategory,
   updateCategory,
   updateCategoryStatus,

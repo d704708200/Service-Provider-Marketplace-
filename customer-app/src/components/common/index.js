@@ -10,3 +10,4 @@ export { default as LocationPermissionModal } from './LocationPermissionModal';
 export { default as SelectLocationModal } from './SelectLocationModal';
 export { default as AppearanceSettings } from './AppearanceSettings';
 export { default as SupportContactCard } from './SupportContactCard';
+export { default as CategoryIcon } from './CategoryIcon';

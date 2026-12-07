@@ -15,7 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
 import { useLocation } from '../../context/LocationContext';
 import { useTheme } from '../../context/ThemeContext';
-import { bookingApi, customerApi, serviceApi, providerApi } from '../../services/api';
+import { bookingApi, customerApi, serviceApi, providerApi, locationApi } from '../../services/api';
 import { openRazorpayCheckout } from '../../services/razorpayService';
 import { Header, Card, Input, Button, Badge, SelectLocationModal } from '../../components/common';
 import { spacing, typography, borderRadius } from '../../theme';
@@ -131,6 +131,7 @@ export default function RequestServiceScreen({ route, navigation }) {
   const [locationFormattedAddress, setLocationFormattedAddress] = useState(
     contextLocation?.formattedAddress || ''
   );
+  const hasManualAddressOverride = React.useRef(false);
 
   // Scheduled date selection - generate dates starting from today in local timezone
   const selectableDates = React.useMemo(() => {
@@ -384,7 +385,7 @@ export default function RequestServiceScreen({ route, navigation }) {
           }
         } else if (isMounted) {
           setUseCustomAddress(true);
-          if (contextLocation) {
+          if (contextLocation && !hasManualAddressOverride.current) {
             if (contextLocation.city) setCity(contextLocation.city);
             if (contextLocation.state) setState(contextLocation.state);
             if (contextLocation.formattedAddress) {
@@ -408,6 +409,7 @@ export default function RequestServiceScreen({ route, navigation }) {
   }, [contextLocation]);
 
   const handleSelectSavedAddress = (addr) => {
+    hasManualAddressOverride.current = true;
     setSelectedAddressId(addr._id);
     setUseCustomAddress(false);
     setStreet(addr.street || '');
@@ -416,35 +418,35 @@ export default function RequestServiceScreen({ route, navigation }) {
     setPostalCode(addr.zipCode || '');
     if (addr.location?.coordinates && addr.location.coordinates.length === 2) {
       setSelectedCoordinates(addr.location.coordinates);
+    } else {
+      setSelectedCoordinates(null);
     }
-    if (addr.formattedAddress) {
-      setLocationFormattedAddress(addr.formattedAddress);
-    }
+    setLocationFormattedAddress(addr.formattedAddress || '');
     if (formErrors.street || formErrors.city) {
       setFormErrors({ ...formErrors, street: null, city: null });
     }
   };
 
   const handleSelectNewAddressMode = () => {
+    hasManualAddressOverride.current = true;
     setSelectedAddressId(null);
     setUseCustomAddress(true);
     setStreet('');
     setCity('');
     setState('');
     setPostalCode('');
-    setSelectedCoordinates(
-      contextLocation?.latitude && contextLocation?.longitude
-        ? [contextLocation.longitude, contextLocation.latitude]
-        : null
-    );
-    setLocationFormattedAddress(contextLocation?.formattedAddress || '');
+    setSelectedCoordinates(null);
+    setLocationFormattedAddress('');
   };
 
   const handleLocationModalSelected = (loc) => {
+    hasManualAddressOverride.current = true;
     setUseCustomAddress(true);
     setSelectedAddressId(null);
     if (loc?.longitude != null && loc?.latitude != null) {
       setSelectedCoordinates([Number(loc.longitude), Number(loc.latitude)]);
+    } else {
+      setSelectedCoordinates(null);
     }
     if (loc?.formattedAddress) {
       setLocationFormattedAddress(loc.formattedAddress);
@@ -452,7 +454,8 @@ export default function RequestServiceScreen({ route, navigation }) {
     }
     if (loc?.city) setCity(loc.city);
     if (loc?.state) setState(loc.state);
-    if (loc?.postalCode) setPostalCode(loc.postalCode);
+    const resolvedZip = loc?.zipCode || loc?.postalCode;
+    if (resolvedZip) setPostalCode(resolvedZip);
     if (formErrors.street || formErrors.city) {
       setFormErrors((prev) => ({ ...prev, street: null, city: null }));
     }
@@ -536,6 +539,33 @@ export default function RequestServiceScreen({ route, navigation }) {
     setPaymentFailedNotice(null);
 
     try {
+      let resolvedCoordinates =
+        selectedCoordinates && selectedCoordinates.length === 2 ? selectedCoordinates : null;
+      let resolvedFormattedAddress =
+        locationFormattedAddress ||
+        [street.trim(), city.trim(), state.trim(), postalCode.trim()].filter(Boolean).join(', ');
+
+      // If user typed a manual address/PIN without selecting a suggestion, geocode it
+      if (!resolvedCoordinates) {
+        const manualQuery = [street.trim(), city.trim(), state.trim(), postalCode.trim()]
+          .filter(Boolean)
+          .join(', ');
+        if (manualQuery.length >= 3) {
+          try {
+            const geoRes = await locationApi.searchAddress(manualQuery);
+            const firstMatch = Array.isArray(geoRes?.data) ? geoRes.data[0] : null;
+            if (firstMatch?.longitude != null && firstMatch?.latitude != null) {
+              resolvedCoordinates = [Number(firstMatch.longitude), Number(firstMatch.latitude)];
+              if (firstMatch.formattedAddress) {
+                resolvedFormattedAddress = firstMatch.formattedAddress;
+              }
+            }
+          } catch (geoErr) {
+            // Backend will also attempt geocoding / reject if coordinates cannot be resolved
+          }
+        }
+      }
+
       const payload = {
         serviceId: currentService?._id,
         providerId: currentProvider?._id || providerId || currentService?.provider?._id || (typeof currentService?.provider === 'string' ? currentService.provider : undefined),
@@ -549,11 +579,11 @@ export default function RequestServiceScreen({ route, navigation }) {
           city: city.trim(),
           state: state.trim() || undefined,
           zipCode: postalCode.trim() || undefined,
-          formattedAddress: locationFormattedAddress || `${street.trim()}, ${city.trim()}`,
-          ...(selectedCoordinates && selectedCoordinates.length === 2 ? {
+          formattedAddress: resolvedFormattedAddress,
+          ...(resolvedCoordinates && resolvedCoordinates.length === 2 ? {
             location: {
               type: 'Point',
-              coordinates: selectedCoordinates
+              coordinates: resolvedCoordinates
             }
           } : {})
         },
@@ -1424,7 +1454,10 @@ export default function RequestServiceScreen({ route, navigation }) {
             placeholder="Flat / House No., Street, Area"
             value={street}
             onChangeText={(t) => {
+              hasManualAddressOverride.current = true;
               setStreet(t);
+              setSelectedCoordinates(null);
+              setLocationFormattedAddress('');
               if (formErrors.street) setFormErrors({ ...formErrors, street: null });
             }}
             error={formErrors.street}
@@ -1437,7 +1470,10 @@ export default function RequestServiceScreen({ route, navigation }) {
                 placeholder="e.g. Mumbai"
                 value={city}
                 onChangeText={(t) => {
+                  hasManualAddressOverride.current = true;
                   setCity(t);
+                  setSelectedCoordinates(null);
+                  setLocationFormattedAddress('');
                   if (formErrors.city) setFormErrors({ ...formErrors, city: null });
                 }}
                 error={formErrors.city}
@@ -1448,7 +1484,12 @@ export default function RequestServiceScreen({ route, navigation }) {
                 label="State"
                 placeholder="e.g. Maharashtra"
                 value={state}
-                onChangeText={(t) => setState(t)}
+                onChangeText={(t) => {
+                  hasManualAddressOverride.current = true;
+                  setState(t);
+                  setSelectedCoordinates(null);
+                  setLocationFormattedAddress('');
+                }}
               />
             </View>
           </View>
@@ -1457,7 +1498,12 @@ export default function RequestServiceScreen({ route, navigation }) {
             label="Postal Code (PIN)"
             placeholder="e.g. 400001"
             value={postalCode}
-            onChangeText={(t) => setPostalCode(t)}
+            onChangeText={(t) => {
+              hasManualAddressOverride.current = true;
+              setPostalCode(t);
+              setSelectedCoordinates(null);
+              setLocationFormattedAddress('');
+            }}
             keyboardType="number-pad"
             maxLength={6}
           />

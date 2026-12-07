@@ -156,6 +156,73 @@ const getCategoryById = async (categoryId) => {
   };
 };
 
+const { uploadImage, deleteAsset } = require('../config/cloudinary');
+
+const CATEGORY_ICON_FOLDER = 'service-marketplace/category-icons';
+
+const validateIconImageFields = (iconImageUrl, iconPublicId) => {
+  if (iconImageUrl === undefined && iconPublicId === undefined) return {};
+  const trimmedUrl = typeof iconImageUrl === 'string' ? iconImageUrl.trim() : '';
+  const trimmedPublicId = typeof iconPublicId === 'string' ? iconPublicId.trim() : '';
+
+  if (!trimmedUrl) {
+    return { iconImageUrl: null, iconPublicId: null };
+  }
+
+  if (trimmedUrl.startsWith('data:')) {
+    const err = new Error('Base64 data URLs are not allowed for category icons. Please upload the image.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const isAllowedUrl = /^https?:\/\/.+/i.test(trimmedUrl) || trimmedUrl.startsWith('/uploads/');
+  if (!isAllowedUrl) {
+    const err = new Error('Invalid category icon URL.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  return {
+    iconImageUrl: trimmedUrl,
+    iconPublicId: trimmedPublicId || null
+  };
+};
+
+const safeDeleteCategoryIconIfUnused = async (publicId) => {
+  if (!publicId) return;
+  try {
+    const refCount = await Category.countDocuments({ iconPublicId: publicId });
+    if (refCount === 0) {
+      await deleteAsset(publicId, 'image');
+    }
+  } catch (err) {
+    console.warn('[CategoryIcon cleanup warning]:', err.message);
+  }
+};
+
+/**
+ * Admin: Upload Category Icon Image to Cloudinary
+ */
+const uploadCategoryIconAsset = async (file) => {
+  if (!file) {
+    const err = new Error('Category icon file is required.');
+    err.statusCode = 400;
+    throw err;
+  }
+  try {
+    const result = await uploadImage(file, { folder: CATEGORY_ICON_FOLDER });
+    return {
+      iconImageUrl: result.url,
+      iconPublicId: result.public_id,
+      storage: result.storage
+    };
+  } catch (uploadErr) {
+    const err = new Error(`Failed to upload category icon: ${uploadErr.message || 'Cloud storage error'}`);
+    err.statusCode = 502;
+    throw err;
+  }
+};
+
 /**
  * Admin: Create Category
  */
@@ -165,6 +232,8 @@ const createCategory = async (data) => {
     slug: providedSlug,
     description,
     icon,
+    iconImageUrl,
+    iconPublicId,
     image,
     isActive,
     displayOrder,
@@ -173,6 +242,8 @@ const createCategory = async (data) => {
     showInPopularServices,
     popularServicesOrder
   } = data;
+
+  const validatedIcon = validateIconImageFields(iconImageUrl, iconPublicId);
 
   // Check duplicate name
   const existingName = await Category.findOne({ name: name.trim() });
@@ -190,6 +261,8 @@ const createCategory = async (data) => {
     slug: finalSlug,
     description: description !== undefined ? description.trim() : '',
     icon: icon ? icon.trim() : null,
+    iconImageUrl: validatedIcon.iconImageUrl || null,
+    iconPublicId: validatedIcon.iconPublicId || null,
     image: image ? image.trim() : null,
     isActive: isActive !== undefined ? Boolean(isActive) : true,
     displayOrder: Number.isFinite(Number(displayOrder)) ? Number(displayOrder) : 0,
@@ -218,6 +291,8 @@ const updateCategory = async (categoryId, data) => {
     slug: providedSlug,
     description,
     icon,
+    iconImageUrl,
+    iconPublicId,
     image,
     isActive,
     displayOrder,
@@ -226,6 +301,9 @@ const updateCategory = async (categoryId, data) => {
     showInPopularServices,
     popularServicesOrder
   } = data;
+
+  const previousIconPublicId = category.iconPublicId || null;
+  const validatedIcon = validateIconImageFields(iconImageUrl, iconPublicId);
 
   if (name && name.trim()) {
     const existingName = await Category.findOne({
@@ -248,6 +326,10 @@ const updateCategory = async (categoryId, data) => {
 
   if (description !== undefined) category.description = description.trim();
   if (icon !== undefined) category.icon = icon ? icon.trim() : null;
+  if (validatedIcon.iconImageUrl !== undefined) {
+    category.iconImageUrl = validatedIcon.iconImageUrl;
+    category.iconPublicId = validatedIcon.iconPublicId;
+  }
   if (image !== undefined) category.image = image ? image.trim() : null;
   if (isActive !== undefined) category.isActive = Boolean(isActive);
   if (displayOrder !== undefined && Number.isFinite(Number(displayOrder))) {
@@ -267,6 +349,10 @@ const updateCategory = async (categoryId, data) => {
   }
 
   await category.save();
+
+  if (previousIconPublicId && previousIconPublicId !== category.iconPublicId) {
+    await safeDeleteCategoryIconIfUnused(previousIconPublicId);
+  }
 
   const servicesCount = await Service.countDocuments({ category: category._id });
   return {
@@ -288,6 +374,10 @@ const updateCategoryStatus = async (categoryId, isActive) => {
 
   category.isActive = Boolean(isActive);
   await category.save();
+
+  if (previousIconPublicId && previousIconPublicId !== category.iconPublicId) {
+    await safeDeleteCategoryIconIfUnused(previousIconPublicId);
+  }
 
   const servicesCount = await Service.countDocuments({ category: category._id });
   return {
@@ -319,7 +409,11 @@ const deleteCategory = async (categoryId) => {
     throw err;
   }
 
+  const previousIconPublicId = category.iconPublicId || null;
   await Category.findByIdAndDelete(categoryId);
+  if (previousIconPublicId) {
+    await safeDeleteCategoryIconIfUnused(previousIconPublicId);
+  }
   return {
     deletedId: categoryId,
     name: category.name
@@ -330,6 +424,7 @@ module.exports = {
   getPublicCategories,
   getAdminCategories,
   getCategoryById,
+  uploadCategoryIconAsset,
   createCategory,
   updateCategory,
   updateCategoryStatus,

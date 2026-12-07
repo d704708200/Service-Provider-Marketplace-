@@ -25,6 +25,16 @@ const categorySchema = new mongoose.Schema(
       type: String,
       default: null
     },
+    iconImageUrl: {
+      type: String,
+      trim: true,
+      default: null
+    },
+    iconPublicId: {
+      type: String,
+      trim: true,
+      default: null
+    },
     image: {
       type: String,
       default: null

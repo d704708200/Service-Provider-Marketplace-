@@ -12,7 +12,8 @@ const Notification = require('../models/Notification');
 const paymentService = require('./paymentService');
 const notificationService = require('./notificationService');
 const serviceRadiusService = require('./serviceRadiusService');
-const { calculateHaversineDistanceKm, isValidGeoJsonCoordinates } = require('../utils/geoUtils');
+const geoUtils = require('../utils/geoUtils');
+const { calculateHaversineDistanceKm, isValidGeoJsonCoordinates } = geoUtils;
 const { applyWarrantyContactPolicy, getWarrantyContactStatus } = require('../utils/warrantyUtils');
 const { resolveProviderStandardRate } = require('../utils/pricingUtils');
 const { validateProviderCancellationPayload } = require('../constants/cancellationReasons');
@@ -24,6 +25,111 @@ const generateBookingReference = () => {
   const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
   const randomChars = Math.random().toString(36).substring(2, 6).toUpperCase();
   return `BK-${dateStr}-${randomChars}`;
+};
+
+/**
+ * Validates that customer service-address coordinates fall within the provider's
+ * configured and admin-approved service radius for the booking's category.
+ */
+const validateProviderServiceRadiusForCoordinates = async ({
+  provider,
+  serviceCategoryId,
+  serviceCategoryName,
+  customerCoordinates
+}) => {
+  const providerArea = (provider.serviceAreasConfig || []).find(
+    (a) => (a.category?._id || a.category)?.toString() === serviceCategoryId.toString() && a.isActive !== false
+  );
+
+  if (!providerArea || !isValidGeoJsonCoordinates(providerArea.location?.coordinates)) {
+    const err = new Error(
+      `Provider '${provider.businessName || 'Selected'}' has not configured service availability for '${serviceCategoryName || 'this service'}' in your area`
+    );
+    err.statusCode = 409;
+    throw err;
+  }
+
+  const radiusConfig = await serviceRadiusService.getRadiusConfigByCategory(serviceCategoryId);
+  if (radiusConfig && radiusConfig.isActive) {
+    if (providerArea.radiusKm > radiusConfig.maxRadiusKm) {
+      const err = new Error(
+        `Provider configured radius (${providerArea.radiusKm} KM) exceeds Admin permitted maximum of ${radiusConfig.maxRadiusKm} KM`
+      );
+      err.statusCode = 409;
+      throw err;
+    }
+  }
+
+  const [provLng, provLat] = providerArea.location.coordinates;
+  const [custLng, custLat] = customerCoordinates;
+  const distanceKm = calculateHaversineDistanceKm(custLat, custLng, provLat, provLng);
+
+  if (distanceKm > providerArea.radiusKm) {
+    const err = new Error(
+      `Customer location is outside provider's service radius. Distance: ${distanceKm} KM, provider service radius: ${providerArea.radiusKm} KM.`
+    );
+    err.statusCode = 409;
+    throw err;
+  }
+
+  return distanceKm;
+};
+
+/**
+ * Validates final booking service-address coordinates and provider service radius
+ * before initiating or retrying online payment.
+ */
+const validateBookingLocationBeforePayment = async (booking) => {
+  let customerCoordinates = booking?.address?.location?.coordinates;
+
+  if (!isValidGeoJsonCoordinates(customerCoordinates, false) && booking?.address) {
+    const geocoded = await geoUtils.geocodeAddressQuery(booking.address);
+    if (geocoded && isValidGeoJsonCoordinates(geocoded.coordinates, false)) {
+      customerCoordinates = geocoded.coordinates;
+      booking.address.location = {
+        type: 'Point',
+        coordinates: customerCoordinates
+      };
+      if (typeof booking.save === 'function') {
+        await booking.save();
+      }
+    }
+  }
+
+  if (!isValidGeoJsonCoordinates(customerCoordinates, false)) {
+    const err = new Error(
+      'Valid customer service location coordinates (latitude and longitude) are required before initiating payment.'
+    );
+    err.statusCode = 400;
+    throw err;
+  }
+
+  if (booking.provider) {
+    const providerId = booking.provider._id || booking.provider;
+    const provider = booking.provider.serviceAreasConfig
+      ? booking.provider
+      : await Provider.findById(providerId).select('businessName serviceAreasConfig');
+
+    let serviceCategoryId = booking.service?.category?._id || booking.service?.category;
+    let serviceCategoryName = booking.service?.category?.name;
+
+    if (!serviceCategoryId && booking.service) {
+      const serviceDoc = await Service.findById(booking.service._id || booking.service)
+        .select('category')
+        .populate('category', 'name');
+      serviceCategoryId = serviceDoc?.category?._id || serviceDoc?.category;
+      serviceCategoryName = serviceDoc?.category?.name;
+    }
+
+    if (provider && serviceCategoryId) {
+      await validateProviderServiceRadiusForCoordinates({
+        provider,
+        serviceCategoryId,
+        serviceCategoryName,
+        customerCoordinates
+      });
+    }
+  }
 };
 
 const getTrustedBookingPricing = (service, provider, resolvedTag) => {
@@ -174,7 +280,7 @@ const createBooking = async (userId, bookingData) => {
   let newBooking = null;
   let provider = null;
 
-  // Extract & Validate Customer Coordinates
+  // Extract & Validate Customer Coordinates (from GPS, map picker, or manual address geocoding)
   let customerCoordinates = null;
   if (Array.isArray(bookingData.address?.location?.coordinates) && bookingData.address.location.coordinates.length === 2) {
     customerCoordinates = [
@@ -192,12 +298,29 @@ const createBooking = async (userId, bookingData) => {
     customerCoordinates = [Number(bookingData.longitude), Number(bookingData.latitude)];
   }
 
+  if (!isValidGeoJsonCoordinates(customerCoordinates, false) && bookingData.address) {
+    const geocoded = await geoUtils.geocodeAddressQuery(bookingData.address);
+    if (geocoded && isValidGeoJsonCoordinates(geocoded.coordinates, false)) {
+      customerCoordinates = geocoded.coordinates;
+      if (!bookingData.address.formattedAddress && geocoded.formattedAddress) {
+        bookingData.address.formattedAddress = geocoded.formattedAddress;
+      }
+    }
+  }
+
   if (!isValidGeoJsonCoordinates(customerCoordinates, false)) {
     const err = new Error(
       'Valid customer service location coordinates (latitude and longitude) are required. Dummy or missing coordinates are rejected.'
     );
     err.statusCode = 400;
     throw err;
+  }
+
+  if (bookingData.address && typeof bookingData.address === 'object') {
+    bookingData.address.location = {
+      type: 'Point',
+      coordinates: customerCoordinates
+    };
   }
 
   const serviceCategoryId = service.category?._id || service.category;
@@ -348,42 +471,12 @@ const createBooking = async (userId, bookingData) => {
       }
 
       // Service-level location & radius verification (server-side distance check)
-      const providerArea = (provider.serviceAreasConfig || []).find(
-        (a) => (a.category?._id || a.category)?.toString() === serviceCategoryId.toString() && a.isActive !== false
-      );
-
-      if (!providerArea || !isValidGeoJsonCoordinates(providerArea.location?.coordinates)) {
-        const err = new Error(
-          `Provider '${provider.businessName || 'Selected'}' has not configured service availability for '${service.category.name || 'this service'}' in your area`
-        );
-        err.statusCode = 409;
-        throw err;
-      }
-
-      // Validate Admin-approved radius limits
-      const radiusConfig = await serviceRadiusService.getRadiusConfigByCategory(serviceCategoryId);
-      if (radiusConfig && radiusConfig.isActive) {
-        if (providerArea.radiusKm > radiusConfig.maxRadiusKm) {
-          const err = new Error(
-            `Provider configured radius (${providerArea.radiusKm} KM) exceeds Admin permitted maximum of ${radiusConfig.maxRadiusKm} KM`
-          );
-          err.statusCode = 409;
-          throw err;
-        }
-      }
-
-      // Calculate actual server-side geographical distance
-      const [provLng, provLat] = providerArea.location.coordinates;
-      const [custLng, custLat] = customerCoordinates;
-      calculatedBookingDistanceKm = calculateHaversineDistanceKm(custLat, custLng, provLat, provLng);
-
-      if (calculatedBookingDistanceKm > providerArea.radiusKm) {
-        const err = new Error(
-          `Customer location is outside provider's service radius. Distance: ${calculatedBookingDistanceKm} KM, provider service radius: ${providerArea.radiusKm} KM.`
-        );
-        err.statusCode = 409;
-        throw err;
-      }
+      calculatedBookingDistanceKm = await validateProviderServiceRadiusForCoordinates({
+        provider,
+        serviceCategoryId,
+        serviceCategoryName: service.category?.name,
+        customerCoordinates
+      });
 
       assignedProvider = provider._id;
     } else {
@@ -1893,6 +1986,8 @@ const createPaymentOrder = async (userId, bookingId) => {
     throw err;
   }
 
+  await validateBookingLocationBeforePayment(booking);
+
   const totalAmount = booking.pricing?.totalAmount || booking.service?.price;
   if (!totalAmount || totalAmount <= 0) {
     const err = new Error('Invalid booking amount for online payment');
@@ -1984,6 +2079,8 @@ const retryBookingPayment = async (userId, bookingId) => {
     err.statusCode = 400;
     throw err;
   }
+
+  await validateBookingLocationBeforePayment(booking);
 
   const totalAmount = Number(booking.pricing?.totalAmount || booking.service?.price || 0);
   if (!Number.isFinite(totalAmount) || totalAmount <= 0) {

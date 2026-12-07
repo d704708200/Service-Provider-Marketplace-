@@ -17,7 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
 import { serviceApi, providerApi, categoryApi } from '../../services/api';
 import { formatRating, formatPrice } from '../../utils/formatters';
-import { getValidCategoryIcon } from '../../utils/categoryIcons';
+import { CategoryIcon } from '../../components/common';
 import { spacing, typography, borderRadius } from '../../theme';
 
 const FILTER_PILLS = [
@@ -43,6 +43,25 @@ export default function SearchScreen({ navigation }) {
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState(null);
+  const [categoryItems, setCategoryItems] = useState(POPULAR_GRID_ITEMS);
+
+  useEffect(() => {
+    let mounted = true;
+    categoryApi.getAll().then((res) => {
+      const cats = Array.isArray(res?.data) ? res.data : [];
+      if (mounted && cats.length > 0) {
+        setCategoryItems(
+          cats.map((c) => ({
+            id: c._id || c.slug || c.name,
+            label: c.name,
+            icon: c.icon,
+            iconImageUrl: c.iconImageUrl || null
+          }))
+        );
+      }
+    }).catch(() => {});
+    return () => { mounted = false; };
+  }, []);
   const [activeFilter, setActiveFilter] = useState('near_me');
   const [recentSearches, setRecentSearches] = useState(INITIAL_RECENT_SEARCHES);
   const [providers, setProviders] = useState([]);
@@ -328,7 +347,7 @@ export default function SearchScreen({ navigation }) {
             )}
           </View>
           <View style={styles.popularGrid}>
-            {POPULAR_GRID_ITEMS.map((item) => {
+            {categoryItems.map((item) => {
               const isSelected = selectedCategory === item.label;
               return (
                 <TouchableOpacity
@@ -338,7 +357,13 @@ export default function SearchScreen({ navigation }) {
                   activeOpacity={0.7}
                 >
                   <View style={[styles.categoryIconCircle, isSelected && styles.categoryIconCircleActive]}>
-                    <Ionicons name={getValidCategoryIcon(item.icon, item.label)} size={20} color={isSelected ? '#FFFFFF' : '#A78BFA'} />
+                    <CategoryIcon
+                      iconImageUrl={item.iconImageUrl}
+                      icon={item.icon}
+                      name={item.label}
+                      size={20}
+                      color={isSelected ? '#FFFFFF' : '#A78BFA'}
+                    />
                   </View>
                   <Text style={[styles.categoryLabel, isSelected && styles.categoryLabelActive]}>
                     {item.label}

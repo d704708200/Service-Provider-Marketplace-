@@ -3,6 +3,7 @@ const router = express.Router();
 const categoryController = require('../controllers/categoryController');
 const tagController = require('../controllers/tagController');
 const { authenticate, requireRole } = require('../middleware/auth');
+const { uploadCategoryIcon } = require('../middleware/upload');
 const {
   validateObjectId,
   validateCreateCategory,
@@ -15,6 +16,15 @@ router.get('/', categoryController.getPublicCategories);
 
 // Admin Category Listing (including inactive, with pagination & stats)
 router.get('/admin', authenticate, requireRole('admin'), categoryController.getAdminCategories);
+
+// Admin Category Icon Upload (Cloudinary: service-marketplace/category-icons)
+router.post(
+  '/admin/upload-icon',
+  authenticate,
+  requireRole('admin'),
+  uploadCategoryIcon('icon'),
+  categoryController.uploadCategoryIcon
+);
 
 // Retrieve category tags (public discovery)
 router.get('/:categoryId/tags', tagController.getCategoryTags);

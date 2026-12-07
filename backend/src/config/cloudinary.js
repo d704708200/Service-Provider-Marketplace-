@@ -193,7 +193,9 @@ const deleteAsset = async (publicId, resourceType = 'auto') => {
       path.join(__dirname, '../../uploads/documents'),
       path.join(__dirname, '../../uploads/certifications'),
       path.join(__dirname, '../../uploads/kyc_documents'),
-      path.join(__dirname, '../../uploads/avatars')
+      path.join(__dirname, '../../uploads/avatars'),
+      path.join(__dirname, '../../uploads/service-marketplace/category-icons'),
+      path.join(__dirname, '../../uploads/category-icons')
     ];
     for (const dir of searchDirs) {
       const targetPath = path.join(dir, publicId);

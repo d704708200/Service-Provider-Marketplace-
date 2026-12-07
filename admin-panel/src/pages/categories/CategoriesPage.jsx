@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Layers,
   Plus,
@@ -16,7 +16,10 @@ import {
   Eye,
   ChevronLeft,
   ChevronRight,
-  X
+  X,
+  Upload,
+  Image as ImageIcon,
+  RotateCcw
 } from 'lucide-react';
 import { categoryApi } from '../../services/api';
 import Card from '../../components/common/Card';
@@ -24,11 +27,16 @@ import Badge from '../../components/common/Badge';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import ConfirmationModal from '../../components/modals/ConfirmationModal';
 
+const ALLOWED_ICON_TYPES = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
+const MAX_ICON_SIZE_BYTES = 2 * 1024 * 1024; // 2 MB
+
 const initialFormData = {
   name: '',
   slug: '',
   description: '',
   icon: '',
+  iconImageUrl: '',
+  iconPublicId: '',
   image: '',
   displayOrder: 0,
   isActive: true,
@@ -57,6 +65,13 @@ const CategoriesPage = () => {
   const [formData, setFormData] = useState(initialFormData);
   const [formErrors, setFormErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Category Icon Upload State
+  const iconFileInputRef = useRef(null);
+  const [iconUploading, setIconUploading] = useState(false);
+  const [iconUploadProgress, setIconUploadProgress] = useState(0);
+  const [iconUploadError, setIconUploadError] = useState(null);
+  const [isDraggingIcon, setIsDraggingIcon] = useState(false);
 
   // Confirmation Modal State
   const [confirmModal, setConfirmModal] = useState({
@@ -113,6 +128,8 @@ const CategoriesPage = () => {
     setEditingCategory(null);
     setFormData(initialFormData);
     setFormErrors({});
+    setIconUploadError(null);
+    setIconUploadProgress(0);
     setIsModalOpen(true);
   };
 
@@ -124,6 +141,8 @@ const CategoriesPage = () => {
       slug: category.slug || '',
       description: category.description || '',
       icon: category.icon || '',
+      iconImageUrl: category.iconImageUrl || '',
+      iconPublicId: category.iconPublicId || '',
       image: category.image || '',
       displayOrder: category.displayOrder !== undefined ? category.displayOrder : 0,
       isActive: category.isActive !== undefined ? category.isActive : true,
@@ -133,7 +152,63 @@ const CategoriesPage = () => {
       popularServicesOrder: category.popularServicesOrder !== undefined ? category.popularServicesOrder : 0
     });
     setFormErrors({});
+    setIconUploadError(null);
+    setIconUploadProgress(0);
     setIsModalOpen(true);
+  };
+
+  const handleIconFileSelected = async (file) => {
+    if (!file) return;
+    setIconUploadError(null);
+
+    const mime = String(file.type || '').toLowerCase();
+    const ext = file.name ? file.name.split('.').pop()?.toLowerCase() : '';
+    const validExts = ['png', 'jpg', 'jpeg', 'webp'];
+    if (!ALLOWED_ICON_TYPES.includes(mime) || !validExts.includes(ext)) {
+      setIconUploadError('Invalid file format. Please select a PNG, JPG, JPEG, or WebP image.');
+      return;
+    }
+
+    if (file.size > MAX_ICON_SIZE_BYTES) {
+      setIconUploadError('File exceeds the 2 MB maximum size limit.');
+      return;
+    }
+
+    setIconUploading(true);
+    setIconUploadProgress(0);
+    try {
+      const fd = new FormData();
+      fd.append('icon', file);
+      const res = await categoryApi.uploadCategoryIcon(fd, (pct) => setIconUploadProgress(pct));
+      if (res?.success && res.data?.iconImageUrl) {
+        setFormData((prev) => ({
+          ...prev,
+          iconImageUrl: res.data.iconImageUrl,
+          iconPublicId: res.data.iconPublicId || ''
+        }));
+      } else {
+        throw new Error(res?.message || 'Upload failed');
+      }
+    } catch (err) {
+      setIconUploadError(
+        err.response?.data?.error?.message || err.userMessage || err.message || 'Failed to upload category icon.'
+      );
+    } finally {
+      setIconUploading(false);
+    }
+  };
+
+  const handleRemoveIcon = () => {
+    setFormData((prev) => ({
+      ...prev,
+      iconImageUrl: '',
+      iconPublicId: ''
+    }));
+    setIconUploadError(null);
+    setIconUploadProgress(0);
+    if (iconFileInputRef.current) {
+      iconFileInputRef.current.value = '';
+    }
   };
 
   // Client-side Validation
@@ -174,6 +249,8 @@ const CategoriesPage = () => {
       slug: formData.slug.trim() || undefined,
       description: formData.description.trim(),
       icon: formData.icon.trim() || null,
+      iconImageUrl: formData.iconImageUrl ? formData.iconImageUrl.trim() : null,
+      iconPublicId: formData.iconPublicId ? formData.iconPublicId.trim() : null,
       image: formData.image.trim() || null,
       displayOrder: parseInt(formData.displayOrder, 10) || 0,
       isActive: formData.isActive,
@@ -442,11 +519,24 @@ const CategoriesPage = () => {
                   <tr key={cat._id} className="hover:bg-slate-50/60 transition-colors">
                     {/* Name & Description */}
                     <td className="py-3.5 px-4">
-                      <div>
-                        <span className="font-semibold text-slate-900 block">{cat.name}</span>
-                        {cat.description && (
-                          <span className="text-xs text-slate-500 line-clamp-1 mt-0.5">{cat.description}</span>
-                        )}
+                      <div className="flex items-center gap-3">
+                        <div className="w-9 h-9 rounded-full bg-purple-100 border border-purple-200 flex items-center justify-center shrink-0 overflow-hidden">
+                          {cat.iconImageUrl ? (
+                            <img
+                              src={cat.iconImageUrl}
+                              alt={cat.name}
+                              className="w-6 h-6 object-contain"
+                            />
+                          ) : (
+                            <Layers className="w-4 h-4 text-purple-600" />
+                          )}
+                        </div>
+                        <div>
+                          <span className="font-semibold text-slate-900 block">{cat.name}</span>
+                          {cat.description && (
+                            <span className="text-xs text-slate-500 line-clamp-1 mt-0.5">{cat.description}</span>
+                          )}
+                        </div>
                       </div>
                     </td>
 
@@ -660,34 +750,136 @@ const CategoriesPage = () => {
                 </p>
               </div>
 
-              {/* Icon & Image URL Row */}
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                    Icon Identifier
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. flash-outline, construct-outline"
-                    value={formData.icon}
-                    onChange={(e) => setFormData((prev) => ({ ...prev, icon: e.target.value }))}
-                    className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 font-mono text-xs"
-                  />
-                  <p className="mt-1 text-[11px] text-slate-400">Ionicons icon name</p>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                    Image URL
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="https://..."
-                    value={formData.image}
-                    onChange={(e) => setFormData((prev) => ({ ...prev, image: e.target.value }))}
-                    className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 text-xs"
-                  />
-                  <p className="mt-1 text-[11px] text-slate-400">Optional banner or image link</p>
-                </div>
+              {/* Category Icon Upload */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+                  CATEGORY ICON UPLOAD
+                </label>
+                <input
+                  ref={iconFileInputRef}
+                  type="file"
+                  accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
+                  className="hidden"
+                  onChange={(e) => handleIconFileSelected(e.target.files?.[0])}
+                />
+
+                {formData.iconImageUrl ? (
+                  <div className="flex items-center justify-between gap-4 p-3.5 rounded-xl border border-purple-200 bg-purple-50/50">
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <div className="w-14 h-14 rounded-full bg-purple-100 border-2 border-purple-300 flex items-center justify-center shrink-0 overflow-hidden shadow-xs">
+                        <img
+                          src={formData.iconImageUrl}
+                          alt="Category Icon Preview"
+                          className="w-9 h-9 object-contain"
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-800">Uploaded Category Icon</p>
+                        <p className="text-[11px] text-slate-500 truncate max-w-[220px]">
+                          {formData.iconImageUrl}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        disabled={iconUploading}
+                        onClick={() => iconFileInputRef.current?.click()}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-purple-700 bg-white border border-purple-200 rounded-lg hover:bg-purple-50 transition-colors"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        Replace
+                      </button>
+                      <button
+                        type="button"
+                        disabled={iconUploading}
+                        onClick={handleRemoveIcon}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-rose-600 bg-white border border-rose-200 rounded-lg hover:bg-rose-50 transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        Remove
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setIsDraggingIcon(true);
+                    }}
+                    onDragLeave={() => setIsDraggingIcon(false)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setIsDraggingIcon(false);
+                      const droppedFile = e.dataTransfer.files?.[0];
+                      if (droppedFile) handleIconFileSelected(droppedFile);
+                    }}
+                    className={`rounded-xl border-2 border-dashed p-5 text-center transition-colors ${
+                      isDraggingIcon
+                        ? 'border-purple-500 bg-purple-50'
+                        : 'border-slate-300 bg-slate-50/70 hover:border-purple-400'
+                    }`}
+                  >
+                    <div className="w-11 h-11 rounded-full bg-purple-100 text-purple-600 flex items-center justify-center mx-auto mb-2.5">
+                      {iconUploading ? (
+                        <RefreshCw className="w-5 h-5 animate-spin" />
+                      ) : (
+                        <Upload className="w-5 h-5" />
+                      )}
+                    </div>
+                    <p className="text-xs font-semibold text-slate-700">
+                      {iconUploading
+                        ? `Uploading icon... ${iconUploadProgress}%`
+                        : 'Drag & drop category icon here, or'}
+                    </p>
+                    <button
+                      type="button"
+                      disabled={iconUploading}
+                      onClick={() => iconFileInputRef.current?.click()}
+                      className="mt-2 inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-purple-600 hover:bg-purple-700 rounded-lg shadow-xs disabled:opacity-50"
+                    >
+                      <ImageIcon className="w-3.5 h-3.5" />
+                      Browse Image
+                    </button>
+                    <p className="mt-2 text-[11px] text-slate-400">
+                      PNG, JPG, JPEG, WebP • Max 2 MB • Square (1:1) recommended
+                      {formData.icon ? ` • Fallback icon: ${formData.icon}` : ''}
+                    </p>
+                  </div>
+                )}
+
+                {iconUploading && (
+                  <div className="mt-2 w-full bg-slate-200 rounded-full h-1.5 overflow-hidden">
+                    <div
+                      className="bg-purple-600 h-1.5 transition-all duration-200"
+                      style={{ width: `${iconUploadProgress}%` }}
+                    />
+                  </div>
+                )}
+
+                {iconUploadError && (
+                  <p className="mt-1.5 text-xs font-medium text-rose-600 flex items-center gap-1">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{iconUploadError}</span>
+                  </p>
+                )}
+              </div>
+
+              {/* Banner / Cover Image URL (kept separate from category icon) */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                  Image URL
+                </label>
+                <input
+                  type="text"
+                  placeholder="https://..."
+                  value={formData.image}
+                  onChange={(e) => setFormData((prev) => ({ ...prev, image: e.target.value }))}
+                  className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 text-xs"
+                />
+                <p className="mt-1 text-[11px] text-slate-400">
+                  Optional category banner or cover image link (separate from category icon)
+                </p>
               </div>
 
               {/* Description */}

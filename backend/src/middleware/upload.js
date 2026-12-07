@@ -296,10 +296,88 @@ const uploadSingleCertificationDocument = (fieldName = 'document') => {
   };
 };
 
+const path = require('path');
+
+const CATEGORY_ICON_MIME_TYPES = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
+const CATEGORY_ICON_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp'];
+const CATEGORY_ICON_MAX_BYTES = 2 * 1024 * 1024; // 2 MB
+
+const categoryIconUpload = multer({
+  storage,
+  limits: {
+    fileSize: CATEGORY_ICON_MAX_BYTES
+  },
+  fileFilter: (req, file, cb) => {
+    const mime = String(file.mimetype || '').toLowerCase();
+    const ext = path.extname(String(file.originalname || '')).toLowerCase();
+    if (!CATEGORY_ICON_MIME_TYPES.includes(mime) || !CATEGORY_ICON_EXTENSIONS.includes(ext)) {
+      const error = new Error('Invalid category icon file. Only PNG, JPG, JPEG, and WebP images are allowed.');
+      error.statusCode = 400;
+      return cb(error, false);
+    }
+    cb(null, true);
+  }
+});
+
+const uploadCategoryIcon = (fieldName = 'icon') => {
+  return (req, res, next) => {
+    const contentType = req.headers['content-type'] || '';
+    if (!contentType.toLowerCase().includes('multipart/form-data') || !contentType.includes('boundary=')) {
+      return res.status(400).json({
+        success: false,
+        error: {
+          message: 'Invalid request: Content-Type must be multipart/form-data with a valid boundary',
+          statusCode: 400,
+          timestamp: new Date().toISOString()
+        }
+      });
+    }
+
+    const uploadMiddleware = categoryIconUpload.single(fieldName);
+    uploadMiddleware(req, res, (err) => {
+      if (err instanceof multer.MulterError) {
+        const msg =
+          err.code === 'LIMIT_FILE_SIZE'
+            ? 'Category icon file size exceeds maximum allowed limit of 2 MB'
+            : `Upload error: ${err.message}`;
+        return res.status(400).json({
+          success: false,
+          error: {
+            message: msg,
+            statusCode: 400,
+            timestamp: new Date().toISOString()
+          }
+        });
+      } else if (err) {
+        return res.status(err.statusCode || 400).json({
+          success: false,
+          error: {
+            message: err.message || 'Category icon upload failed',
+            statusCode: err.statusCode || 400,
+            timestamp: new Date().toISOString()
+          }
+        });
+      }
+      if (!req.file) {
+        return res.status(400).json({
+          success: false,
+          error: {
+            message: 'No category icon image file provided.',
+            statusCode: 400,
+            timestamp: new Date().toISOString()
+          }
+        });
+      }
+      next();
+    });
+  };
+};
+
 module.exports = {
   upload,
   uploadSingleAvatar,
   uploadSingleKYCDocument,
   uploadSingleBannerImage,
-  uploadSingleCertificationDocument
+  uploadSingleCertificationDocument,
+  uploadCategoryIcon
 };
