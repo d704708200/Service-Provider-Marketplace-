@@ -40,12 +40,19 @@ export const setOnUnauthorizedCallback = (callback) => {
   onUnauthorizedCallback = callback;
 };
 
-// Request Interceptor: Attach Bearer token if present
+// Request Interceptor: Attach Bearer token if present and let browser set multipart boundary for FormData
 api.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem('admin_token');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
+    }
+    if (typeof FormData !== 'undefined' && config.data instanceof FormData && config.headers) {
+      if (typeof config.headers.delete === 'function') {
+        config.headers.delete('Content-Type');
+      }
+      delete config.headers['Content-Type'];
+      delete config.headers['content-type'];
     }
     return config;
   },
@@ -418,12 +425,7 @@ export const homeBannerApi = {
     return response.data;
   },
   create: async (data, onUploadProgress) => {
-    const headers = {};
-    if (data instanceof FormData) {
-      headers['Content-Type'] = 'multipart/form-data';
-    }
     const response = await api.post('/admin/home-banners', data, {
-      headers,
       onUploadProgress: (progressEvent) => {
         if (typeof onUploadProgress === 'function' && progressEvent.total) {
           const percent = Math.round((progressEvent.loaded * 100) / progressEvent.total);
@@ -434,12 +436,7 @@ export const homeBannerApi = {
     return response.data;
   },
   update: async (id, data, onUploadProgress) => {
-    const headers = {};
-    if (data instanceof FormData) {
-      headers['Content-Type'] = 'multipart/form-data';
-    }
     const response = await api.put(`/admin/home-banners/${id}`, data, {
-      headers,
       onUploadProgress: (progressEvent) => {
         if (typeof onUploadProgress === 'function' && progressEvent.total) {
           const percent = Math.round((progressEvent.loaded * 100) / progressEvent.total);
