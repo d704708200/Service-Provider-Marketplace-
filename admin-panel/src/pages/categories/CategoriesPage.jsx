@@ -37,7 +37,6 @@ const initialFormData = {
   icon: '',
   iconImageUrl: '',
   iconPublicId: '',
-  image: '',
   displayOrder: 0,
   isActive: true,
   showInQuickServices: false,
@@ -143,7 +142,6 @@ const CategoriesPage = () => {
       icon: category.icon || '',
       iconImageUrl: category.iconImageUrl || '',
       iconPublicId: category.iconPublicId || '',
-      image: category.image || '',
       displayOrder: category.displayOrder !== undefined ? category.displayOrder : 0,
       isActive: category.isActive !== undefined ? category.isActive : true,
       showInQuickServices: category.showInQuickServices !== undefined ? category.showInQuickServices : false,
@@ -251,7 +249,6 @@ const CategoriesPage = () => {
       icon: formData.icon.trim() || null,
       iconImageUrl: formData.iconImageUrl ? formData.iconImageUrl.trim() : null,
       iconPublicId: formData.iconPublicId ? formData.iconPublicId.trim() : null,
-      image: formData.image.trim() || null,
       displayOrder: parseInt(formData.displayOrder, 10) || 0,
       isActive: formData.isActive,
       showInQuickServices: Boolean(formData.showInQuickServices),
@@ -863,23 +860,6 @@ const CategoriesPage = () => {
                     <span>{iconUploadError}</span>
                   </p>
                 )}
-              </div>
-
-              {/* Banner / Cover Image URL (kept separate from category icon) */}
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                  Image URL
-                </label>
-                <input
-                  type="text"
-                  placeholder="https://..."
-                  value={formData.image}
-                  onChange={(e) => setFormData((prev) => ({ ...prev, image: e.target.value }))}
-                  className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 text-xs"
-                />
-                <p className="mt-1 text-[11px] text-slate-400">
-                  Optional category banner or cover image link (separate from category icon)
-                </p>
               </div>
 
               {/* Description */}
