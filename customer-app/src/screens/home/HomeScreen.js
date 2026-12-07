@@ -601,7 +601,13 @@ export default function HomeScreen({ navigation }) {
                 activeOpacity={0.7}
               >
                 <View style={styles.allServiceIconCircle}>
-                  <Ionicons name={resolveIconName(item.icon, item.name)} size={18} color="#A78BFA" />
+                  <CategoryIcon
+                    iconImageUrl={item.iconImageUrl}
+                    icon={item.icon}
+                    name={item.name}
+                    size={18}
+                    color="#A78BFA"
+                  />
                 </View>
                 <Text style={styles.allServiceLabel} numberOfLines={2}>
                   {item.name || item.label}
