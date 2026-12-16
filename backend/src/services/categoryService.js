@@ -72,7 +72,10 @@ const getPublicCategories = async (query = {}) => {
   }
 
   const categories = await queryBuilder.lean();
-  return categories;
+  return categories.map((cat) => ({
+    ...cat,
+    allowNegotiation: Boolean(cat.allowNegotiation)
+  }));
 };
 
 /**
@@ -124,6 +127,7 @@ const getAdminCategories = async (query = {}) => {
 
   const categoriesWithCounts = categories.map((cat) => ({
     ...cat,
+    allowNegotiation: Boolean(cat.allowNegotiation),
     servicesCount: serviceCountMap[cat._id.toString()] || 0
   }));
 

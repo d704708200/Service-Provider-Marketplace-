@@ -32,20 +32,21 @@ const NegotiationsPage = () => {
   const [adjustPrice, setAdjustPrice] = useState('');
   const [adjustReason, setAdjustReason] = useState('');
   const [adjusting, setAdjusting] = useState(false);
+  const [togglingId, setTogglingId] = useState(null);
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async ({ silent = false } = {}) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       setError(null);
-      const params = {};
+      const params = { _t: Date.now() };
       if (statusFilter) params.status = statusFilter;
       if (dateFrom) params.dateFrom = dateFrom;
       if (dateTo) params.dateTo = dateTo;
 
       const [negRes, catRes, srvRes] = await Promise.all([
         negotiationApi.listAll(params),
-        categoryApi.getAdminCategories({ limit: 100 }),
-        serviceApi.getAdminServices({ limit: 100 })
+        categoryApi.getAdminCategories({ limit: 100, _t: Date.now() }),
+        serviceApi.getAdminServices({ limit: 100, _t: Date.now() })
       ]);
 
       const payload = negRes?.data || {};
@@ -95,20 +96,40 @@ const NegotiationsPage = () => {
   };
 
   const handleToggleCategory = async (cat) => {
+    if (togglingId) return;
+    setTogglingId(cat._id);
+    setError(null);
+    const nextValue = !Boolean(cat.allowNegotiation);
     try {
-      await negotiationApi.toggleCategory(cat._id, { allowNegotiation: !cat.allowNegotiation });
-      await loadData();
+      const res = await negotiationApi.toggleCategory(cat._id, { allowNegotiation: nextValue });
+      const persisted = res?.data?.allowNegotiation !== undefined ? Boolean(res.data.allowNegotiation) : nextValue;
+      setCategories((prev) =>
+        prev.map((c) => (c._id === cat._id ? { ...c, allowNegotiation: persisted } : c))
+      );
+      await loadData({ silent: true });
     } catch (err) {
       setError(err.userMessage || 'Failed to toggle category negotiation');
+    } finally {
+      setTogglingId(null);
     }
   };
 
   const handleToggleService = async (srv) => {
+    if (togglingId) return;
+    setTogglingId(srv._id);
+    setError(null);
+    const nextValue = !Boolean(srv.allowNegotiation);
     try {
-      await negotiationApi.toggleService(srv._id, { allowNegotiation: !srv.allowNegotiation });
-      await loadData();
+      const res = await negotiationApi.toggleService(srv._id, { allowNegotiation: nextValue });
+      const persisted = res?.data?.allowNegotiation !== undefined ? Boolean(res.data.allowNegotiation) : nextValue;
+      setServices((prev) =>
+        prev.map((s) => (s._id === srv._id ? { ...s, allowNegotiation: persisted } : s))
+      );
+      await loadData({ silent: true });
     } catch (err) {
       setError(err.userMessage || 'Failed to toggle service negotiation');
+    } finally {
+      setTogglingId(null);
     }
   };
 
@@ -286,13 +307,14 @@ const NegotiationsPage = () => {
                 <span className="font-medium text-slate-800">{cat.name}</span>
                 <button
                   onClick={() => handleToggleCategory(cat)}
+                  disabled={togglingId === cat._id}
                   className={`px-3 py-1 rounded-full text-xs font-semibold ${
                     cat.allowNegotiation
                       ? 'bg-emerald-100 text-emerald-700'
                       : 'bg-slate-100 text-slate-600'
-                  }`}
+                  } disabled:opacity-50`}
                 >
-                  {cat.allowNegotiation ? 'Enabled' : 'Disabled'}
+                  {togglingId === cat._id ? 'Saving...' : cat.allowNegotiation ? 'Enabled' : 'Disabled'}
                 </button>
               </div>
             ))}
@@ -307,13 +329,14 @@ const NegotiationsPage = () => {
                 <span className="font-medium text-slate-800">{srv.name} (₹{srv.price})</span>
                 <button
                   onClick={() => handleToggleService(srv)}
+                  disabled={togglingId === srv._id}
                   className={`px-3 py-1 rounded-full text-xs font-semibold ${
                     srv.allowNegotiation
                       ? 'bg-emerald-100 text-emerald-700'
                       : 'bg-slate-100 text-slate-600'
-                  }`}
+                  } disabled:opacity-50`}
                 >
-                  {srv.allowNegotiation ? 'Enabled' : 'Disabled'}
+                  {togglingId === srv._id ? 'Saving...' : srv.allowNegotiation ? 'Enabled' : 'Disabled'}
                 </button>
               </div>
             ))}

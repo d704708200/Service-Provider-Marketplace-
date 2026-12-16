@@ -55,7 +55,7 @@ const getPublicServices = async (query = {}) => {
   }
 
   const services = await Service.find(filter)
-    .populate('category', 'name slug icon iconImageUrl isActive')
+    .populate('category', 'name slug icon iconImageUrl allowNegotiation minNegotiationPrice isActive')
     .sort(sortOption)
     .lean();
 
@@ -104,7 +104,7 @@ const getAdminServices = async (query = {}) => {
 
   const [services, total] = await Promise.all([
     Service.find(filter)
-      .populate('category', 'name slug icon iconImageUrl isActive')
+      .populate('category', 'name slug icon iconImageUrl allowNegotiation minNegotiationPrice isActive')
       .populate('provider', 'businessName rating')
       .sort({ createdAt: -1 })
       .skip(skip)
@@ -127,6 +127,7 @@ const getAdminServices = async (query = {}) => {
 
   const servicesWithBookingCounts = services.map((srv) => ({
     ...srv,
+    allowNegotiation: Boolean(srv.allowNegotiation),
     bookingsCount: bookingCountMap[srv._id.toString()] || 0
   }));
 
@@ -146,7 +147,7 @@ const getAdminServices = async (query = {}) => {
  */
 const getServiceById = async (serviceId) => {
   const service = await Service.findById(serviceId)
-    .populate('category', 'name slug icon iconImageUrl isActive description')
+    .populate('category', 'name slug icon iconImageUrl allowNegotiation minNegotiationPrice isActive description')
     .populate('provider', 'businessName rating experienceYears')
     .lean();
 
@@ -242,7 +243,7 @@ const createService = async (data) => {
   });
 
   const populatedService = await Service.findById(newService._id)
-    .populate('category', 'name slug icon iconImageUrl isActive')
+    .populate('category', 'name slug icon iconImageUrl allowNegotiation minNegotiationPrice isActive')
     .populate('provider', 'businessName rating')
     .lean();
 
@@ -332,7 +333,7 @@ const updateService = async (serviceId, data) => {
 
   const [populatedService, bookingsCount] = await Promise.all([
     Service.findById(service._id)
-      .populate('category', 'name slug icon iconImageUrl isActive')
+      .populate('category', 'name slug icon iconImageUrl allowNegotiation minNegotiationPrice isActive')
       .populate('provider', 'businessName rating')
       .lean(),
     Booking.countDocuments({ service: service._id })
@@ -371,7 +372,7 @@ const updateServiceStatus = async (serviceId, isActive) => {
 
   const [populatedService, bookingsCount] = await Promise.all([
     Service.findById(service._id)
-      .populate('category', 'name slug icon iconImageUrl isActive')
+      .populate('category', 'name slug icon iconImageUrl allowNegotiation minNegotiationPrice isActive')
       .populate('provider', 'businessName rating')
       .lean(),
     Booking.countDocuments({ service: service._id })
