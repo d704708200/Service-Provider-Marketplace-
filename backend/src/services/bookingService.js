@@ -912,6 +912,7 @@ const getCustomerBookingById = async (userId, bookingId, query = {}) => {
 
   const booking = await Booking.findById(bookingId)
     .populate('service')
+    .populate('category', 'name slug allowNegotiation minNegotiationPrice')
     .populate({
       path: 'provider',
       populate: { path: 'user', select: 'name phone email' }

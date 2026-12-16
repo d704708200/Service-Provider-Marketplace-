@@ -1546,9 +1546,21 @@ export default function RequestServiceScreen({ route, navigation }) {
         </Card>
 
         {/* Payment Method Selector Card */}
-        {(currentService?.allowNegotiation || currentService?.category?.allowNegotiation) &&
-          currentProvider &&
-          currentProvider?.acceptsNegotiation !== false && (
+        {(() => {
+          const srvCatId = String(currentService?.category?._id || currentService?.category || route.params?.categoryId || '');
+          const matchedCat = (currentProvider?.categories || []).find(
+            (c) => String(c?._id || c) === srvCatId
+          );
+          const isNegotiable =
+            Boolean(currentProvider) &&
+            currentProvider?.acceptsNegotiation !== false &&
+            Boolean(
+              currentService?.allowNegotiation ||
+                currentService?.category?.allowNegotiation ||
+                matchedCat?.allowNegotiation
+            );
+          if (!isNegotiable) return null;
+          return (
             <Card style={styles.formCard}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                 <View style={{ flex: 1, marginRight: 10 }}>
@@ -1569,7 +1581,8 @@ export default function RequestServiceScreen({ route, navigation }) {
                 />
               </View>
             </Card>
-          )}
+          );
+        })()}
 
         <PriceNegotiationModal
           visible={negotiationModalVisible}

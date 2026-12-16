@@ -173,7 +173,7 @@ const buildEditableKycFilter = (provider, docType) => {
 const getProviderProfileByUserId = async (userId) => {
   const provider = await Provider.findOne({ user: userId })
     .populate('user', 'name email phone avatar role isActive isVerified createdAt')
-    .populate('categories', 'name slug icon isActive')
+    .populate('categories', 'name slug icon allowNegotiation minNegotiationPrice isActive')
     .populate('serviceAreas', 'name city zipCodes isActive')
     .populate('serviceCertification.category', 'name slug icon')
     .populate('serviceCertification.tag', 'name slug subcategory')
@@ -270,7 +270,7 @@ const getProviderServicesByUserId = async (userId) => {
   }
 
   const services = await Service.find({ provider: provider._id })
-    .populate('category', 'name slug icon isActive')
+    .populate('category', 'name slug icon allowNegotiation minNegotiationPrice isActive')
     .sort({ createdAt: -1 })
     .lean();
 
@@ -1490,7 +1490,7 @@ const getPublicProviders = async (query = {}) => {
       match: { isActive: true },
       select: 'name avatar createdAt'
     })
-    .populate('categories', 'name slug icon')
+    .populate('categories', 'name slug icon allowNegotiation minNegotiationPrice')
     .populate('serviceTags.tag', 'name slug category subcategory icon image')
     .sort(sortOrder);
 
@@ -1663,7 +1663,7 @@ const getPublicProviderById = async (providerId) => {
       path: 'user',
       select: 'name avatar createdAt isActive'
     })
-    .populate('categories', 'name slug icon description')
+    .populate('categories', 'name slug icon allowNegotiation minNegotiationPrice description')
     .populate('serviceAreas', 'name city zipCodes')
     .populate('serviceTags.tag', 'name slug category subcategory icon image')
     .lean();
@@ -1683,7 +1683,7 @@ const getPublicProviderById = async (providerId) => {
     ],
     isActive: true
   })
-    .populate('category', 'name slug icon')
+    .populate('category', 'name slug icon allowNegotiation minNegotiationPrice')
     .lean();
 
   const services = rawServices.map((s) => ({
@@ -1756,13 +1756,13 @@ const getProviderSlotAvailability = async ({ providerId, date, startTime, endTim
 
   let provider = await Provider.findById(providerId)
     .populate('user', 'name avatar isActive')
-    .populate('categories', 'name slug icon')
+    .populate('categories', 'name slug icon allowNegotiation minNegotiationPrice')
     .lean();
 
   if (!provider) {
     provider = await Provider.findOne({ user: providerId })
       .populate('user', 'name avatar isActive')
-      .populate('categories', 'name slug icon')
+      .populate('categories', 'name slug icon allowNegotiation minNegotiationPrice')
       .lean();
   }
 
@@ -1900,7 +1900,7 @@ const getProviderSlotAvailability = async ({ providerId, date, startTime, endTim
       categories: { $in: [categoryId] }
     })
       .populate('user', 'name avatar isActive')
-      .populate('categories', 'name slug icon')
+      .populate('categories', 'name slug icon allowNegotiation minNegotiationPrice')
       .lean();
 
     const activeOtherProviders = otherProviders.filter((p) => p.user && p.user.isActive);
@@ -2069,7 +2069,7 @@ const getAdminProviders = async (query = {}) => {
   const [providers, total] = await Promise.all([
     Provider.find(filter)
       .populate('user', 'name email phone avatar role isActive isVerified isDeleted createdAt')
-      .populate('categories', 'name slug icon isActive')
+      .populate('categories', 'name slug icon allowNegotiation minNegotiationPrice isActive')
       .populate('serviceCertification.category', 'name slug icon')
       .populate('serviceCertification.tag', 'name slug subcategory')
       .populate('serviceCertification.reviewedBy', 'name email')
@@ -2102,7 +2102,7 @@ const getAdminProviders = async (query = {}) => {
 const getAdminProviderById = async (providerId) => {
   const provider = await Provider.findById(providerId)
     .populate('user', 'name email phone avatar role isActive isVerified createdAt')
-    .populate('categories', 'name slug icon isActive')
+    .populate('categories', 'name slug icon allowNegotiation minNegotiationPrice isActive')
     .populate('serviceAreas', 'name city zipCodes')
     .populate('serviceCertification.category', 'name slug icon')
     .populate('serviceCertification.tag', 'name slug subcategory')
@@ -2656,7 +2656,7 @@ const reviewServiceCertification = async (providerId, adminUserId, { status, rej
 
 const getProviderServiceAreaConfigs = async (userId) => {
   const provider = await Provider.findOne({ user: userId })
-    .populate('categories', 'name slug icon')
+    .populate('categories', 'name slug icon allowNegotiation minNegotiationPrice')
     .populate('serviceAreasConfig.category', 'name slug icon');
 
   if (!provider) {
@@ -2689,7 +2689,7 @@ const getProviderServiceAreaConfigs = async (userId) => {
     category: { $in: categoryIds },
     isActive: true
   })
-    .populate('category', 'name slug icon')
+    .populate('category', 'name slug icon allowNegotiation minNegotiationPrice')
     .lean();
 
   const configsMap = {};

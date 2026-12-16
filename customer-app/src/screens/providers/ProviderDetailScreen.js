@@ -292,17 +292,26 @@ export default function ProviderDetailScreen({ route, navigation }) {
                       </Text>
                     </View>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                      {(srv.allowNegotiation || srv.category?.allowNegotiation) && provider?.acceptsNegotiation !== false && (
-                        <Button
-                          title="Negotiate"
-                          size="sm"
-                          variant="outline"
-                          onPress={() => {
-                            setNegotiationTargetService(srv);
-                            setNegotiationModalVisible(true);
-                          }}
-                        />
-                      )}
+                      {(() => {
+                        const srvCatId = String(srv.category?._id || srv.category || '');
+                        const matchedCat = (provider?.categories || []).find(
+                          (c) => String(c?._id || c) === srvCatId
+                        );
+                        const canNegotiate =
+                          provider?.acceptsNegotiation !== false &&
+                          Boolean(srv.allowNegotiation || srv.category?.allowNegotiation || matchedCat?.allowNegotiation);
+                        return canNegotiate ? (
+                          <Button
+                            title="Negotiate"
+                            size="sm"
+                            variant="outline"
+                            onPress={() => {
+                              setNegotiationTargetService(srv);
+                              setNegotiationModalVisible(true);
+                            }}
+                          />
+                        ) : null;
+                      })()}
                       <Button
                         title="Book"
                         size="sm"
