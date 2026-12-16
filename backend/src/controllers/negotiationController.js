@@ -5,7 +5,11 @@ const sendSuccess = (res, data, message, statusCode = 200) =>
 
 const createOffer = async (req, res, next) => {
   try {
-    const negotiation = await negotiationService.createOffer(req.user.userId, req.body);
+    const negotiation = await negotiationService.createOffer(
+      req.user.userId,
+      req.body,
+      req.user.role
+    );
     return sendSuccess(res, negotiation, 'Price offer submitted successfully', 201);
   } catch (err) {
     next(err);

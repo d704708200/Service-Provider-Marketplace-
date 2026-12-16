@@ -313,19 +313,68 @@ const expireIfNeeded = async (neg) => {
 };
 
 /**
- * Customer submits initial price offer
+ * Submit initial price offer (Customer pre-booking or on own booking; Provider on assigned booking)
  */
-const createOffer = async (userId, payload) => {
+const createOffer = async (userId, payload, callerRole = 'customer') => {
   const { serviceId, providerId, tagId, bookingId, amount, message } = payload;
 
-  const customer = await Customer.findOne({ user: userId });
-  if (!customer) {
-    const err = new Error('Customer profile not found');
-    err.statusCode = 404;
-    throw err;
+  let booking = null;
+  let customer = null;
+
+  if (bookingId) {
+    booking = mongoose.Types.ObjectId.isValid(bookingId)
+      ? await Booking.findById(bookingId)
+      : await Booking.findOne({ bookingReference: String(bookingId).trim() });
+
+    if (!booking) {
+      const err = new Error('Booking not found');
+      err.statusCode = 404;
+      throw err;
+    }
+
+    if (!['pending', 'accepted'].includes(booking.status)) {
+      const err = new Error(`Price negotiation is not allowed for '${booking.status}' bookings`);
+      err.statusCode = 409;
+      throw err;
+    }
+    if (booking.paymentStatus === 'paid' || booking.paymentStatus === 'refunded') {
+      const err = new Error(`Cannot negotiate price after payment status is '${booking.paymentStatus}'`);
+      err.statusCode = 409;
+      throw err;
+    }
+
+    // Resolve customer authoritatively from booking.customer (supports Customer._id or legacy User._id)
+    if (booking.customer) {
+      customer = await Customer.findById(booking.customer);
+      if (!customer) {
+        customer = await Customer.findOne({ user: booking.customer });
+      }
+    }
+    if (!customer) {
+      const err = new Error('Linked customer profile not found for this booking');
+      err.statusCode = 404;
+      throw err;
+    }
+
+    if (callerRole === 'customer' && customer.user?.toString() !== userId.toString()) {
+      const err = new Error('Access denied: You do not own this booking');
+      err.statusCode = 403;
+      throw err;
+    }
+  } else {
+    if (callerRole === 'provider') {
+      const err = new Error('Booking ID is required for provider-initiated price negotiation');
+      err.statusCode = 400;
+      throw err;
+    }
+    customer = await Customer.findOne({ user: userId });
+    if (!customer) {
+      const err = new Error('Customer profile not found');
+      err.statusCode = 404;
+      throw err;
+    }
   }
 
-  const booking = await assertBookingNegotiable(bookingId, customer._id);
   const resolvedServiceId = serviceId || booking?.service;
   const resolvedProviderId = providerId || booking?.provider;
   const resolvedTagId = tagId || booking?.tag || null;
@@ -351,6 +400,15 @@ const createOffer = async (userId, payload) => {
     const err = new Error('Provider not found or unavailable');
     err.statusCode = 404;
     throw err;
+  }
+
+  if (callerRole === 'provider') {
+    const callerProvider = await Provider.findOne({ user: userId });
+    if (!callerProvider || callerProvider._id.toString() !== provider._id.toString()) {
+      const err = new Error('Access denied: You are not assigned to this booking');
+      err.statusCode = 403;
+      throw err;
+    }
   }
 
   const category = service.category;
@@ -397,6 +455,7 @@ const createOffer = async (userId, payload) => {
   const { maxCounterRounds, offerExpiryHours } = await getNegotiationConfig();
   const expiresAt = new Date(Date.now() + offerExpiryHours * 60 * 60 * 1000);
   const cleanMessage = String(message || '').trim().slice(0, 500);
+  const isProviderInitiated = callerRole === 'provider';
 
   const negotiation = await PriceNegotiation.create({
     negotiationReference: generateNegotiationReference(),
@@ -409,15 +468,15 @@ const createOffer = async (userId, payload) => {
     originalListedPrice,
     minAllowedPrice,
     currentOfferAmount: validatedOffer,
-    currentOfferedBy: 'customer',
-    status: 'pending_provider',
+    currentOfferedBy: isProviderInitiated ? 'provider' : 'customer',
+    status: isProviderInitiated ? 'pending_customer' : 'pending_provider',
     counterRoundsUsed: 0,
     maxCounterRounds,
     expiresAt,
     offers: [
       {
         round: 0,
-        actorRole: 'customer',
+        actorRole: isProviderInitiated ? 'provider' : 'customer',
         actorUser: userId,
         action: 'initial_offer',
         amount: validatedOffer,
@@ -428,11 +487,11 @@ const createOffer = async (userId, payload) => {
     auditLogs: [
       {
         action: 'INITIAL_OFFER_SUBMITTED',
-        actorRole: 'customer',
+        actorRole: isProviderInitiated ? 'provider' : 'customer',
         actorUser: userId,
         previousAmount: originalListedPrice,
         newAmount: validatedOffer,
-        note: cleanMessage || 'Customer initiated price negotiation',
+        note: cleanMessage || `${isProviderInitiated ? 'Provider' : 'Customer'} initiated price negotiation`,
         createdAt: new Date()
       }
     ]
@@ -445,11 +504,13 @@ const createOffer = async (userId, payload) => {
   }
 
   await sendNegotiationNotification({
-    recipientUserIds: [provider.user],
+    recipientUserIds: [isProviderInitiated ? customer.user : provider.user],
     title: `New Price Offer: ₹${validatedOffer}`,
-    body: `A customer offered ₹${validatedOffer} (listed ₹${originalListedPrice}) for ${service.name}.`,
+    body: isProviderInitiated
+      ? `Provider offered ₹${validatedOffer} (listed ₹${originalListedPrice}) for ${service.name}.`
+      : `A customer offered ₹${validatedOffer} (listed ₹${originalListedPrice}) for ${service.name}.`,
     negotiation,
-    eventType: 'customer_offer'
+    eventType: isProviderInitiated ? 'provider_offer' : 'customer_offer'
   });
 
   return PriceNegotiation.findById(negotiation._id)

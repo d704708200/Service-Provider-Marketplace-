@@ -7,8 +7,8 @@ const { validateObjectId } = require('../middleware/validation');
 // Public / Authenticated Config
 router.get('/config', authenticate, negotiationController.getConfig);
 
-// Customer Routes
-router.post('/offer', authenticate, requireRole('customer'), negotiationController.createOffer);
+// Customer & Provider Initial Offer Route (ownership enforced in service)
+router.post('/offer', authenticate, requireRole('customer', 'provider'), negotiationController.createOffer);
 router.get('/customer', authenticate, requireRole('customer'), negotiationController.getCustomerNegotiations);
 router.post('/:id/customer-respond', authenticate, requireRole('customer'), validateObjectId('id'), negotiationController.customerRespond);
 

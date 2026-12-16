@@ -5,6 +5,7 @@ import { LoadingScreen } from '../components/common';
 import AuthNavigator from './AuthNavigator';
 import TabNavigator from './TabNavigator';
 import CategoryServicesScreen from '../screens/home/CategoryServicesScreen';
+import ServicesScreen from '../screens/services/ServicesScreen';
 import ServiceDetailScreen from '../screens/services/ServiceDetailScreen';
 import ProvidersScreen from '../screens/providers/ProvidersScreen';
 import ProviderDetailScreen from '../screens/providers/ProviderDetailScreen';
@@ -30,6 +31,7 @@ export default function RootNavigator() {
         <>
           <Stack.Screen name="MainTabs" component={TabNavigator} />
           <Stack.Screen name="CategoryServices" component={CategoryServicesScreen} />
+          <Stack.Screen name="Services" component={ServicesScreen} />
           <Stack.Screen name="ServiceDetail" component={ServiceDetailScreen} />
           <Stack.Screen name="Providers" component={ProvidersScreen} />
           <Stack.Screen name="ProviderDetail" component={ProviderDetailScreen} />

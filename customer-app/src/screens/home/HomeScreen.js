@@ -4,6 +4,7 @@ import {
   Text,
   StyleSheet,
   ScrollView,
+  FlatList,
   RefreshControl,
   TouchableOpacity,
   Image,
@@ -298,7 +299,7 @@ export default function HomeScreen({ navigation }) {
         <View style={styles.sectionContainer}>
           <View style={styles.sectionHeaderRow}>
             <Text style={styles.sectionTitle}>Quick Services</Text>
-            <TouchableOpacity onPress={() => navigation.navigate('SearchTab')}>
+            <TouchableOpacity onPress={() => navigation.navigate('Services')}>
               <Text style={styles.seeAllText}>See all</Text>
             </TouchableOpacity>
           </View>
@@ -308,10 +309,15 @@ export default function HomeScreen({ navigation }) {
               <Text style={styles.emptySectionText}>No quick services currently featured.</Text>
             </View>
           ) : (
-            <View style={styles.quickServicesGrid}>
-              {quickServices.slice(0, 4).map((item) => (
+            <FlatList
+              data={quickServices}
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              nestedScrollEnabled
+              keyExtractor={(item, idx) => String(item._id || item.id || idx)}
+              contentContainerStyle={styles.quickServicesGrid}
+              renderItem={({ item }) => (
                 <TouchableOpacity
-                  key={item._id || item.id}
                   style={styles.quickServiceCard}
                   onPress={() => {
                     navigation.navigate('Providers', {
@@ -337,8 +343,8 @@ export default function HomeScreen({ navigation }) {
                     {item.description || 'Repairs & Care'}
                   </Text>
                 </TouchableOpacity>
-              ))}
-            </View>
+              )}
+            />
           )}
         </View>
 
@@ -346,7 +352,7 @@ export default function HomeScreen({ navigation }) {
         <View style={styles.sectionContainer}>
           <View style={styles.sectionHeaderRow}>
             <Text style={styles.sectionTitle}>Popular Services</Text>
-            <TouchableOpacity onPress={() => navigation.navigate('ServicesTab')}>
+            <TouchableOpacity onPress={() => navigation.navigate('Services')}>
               <Text style={styles.seeAllText}>View all</Text>
             </TouchableOpacity>
           </View>
@@ -356,8 +362,14 @@ export default function HomeScreen({ navigation }) {
               <Text style={styles.emptySectionText}>No popular services currently featured.</Text>
             </View>
           ) : (
-            <View style={styles.popularRow}>
-              {(featuredServices.length > 0 ? featuredServices : popularServices).slice(0, 3).map((item, index) => {
+            <FlatList
+              data={featuredServices.length > 0 ? featuredServices : popularServices}
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              nestedScrollEnabled
+              keyExtractor={(item, idx) => String(item._id || item.id || idx)}
+              contentContainerStyle={styles.popularRow}
+              renderItem={({ item, index }) => {
                 const defaultPrices = [299, 499, 599];
                 const displayPrice = item.basePrice || item.price || defaultPrices[index % defaultPrices.length];
                 const categoryObj = typeof item.category === 'object' ? item.category : null;
@@ -366,10 +378,8 @@ export default function HomeScreen({ navigation }) {
 
                 return (
                   <TouchableOpacity
-                    key={item._id || item.id}
                     style={styles.popularServiceCard}
                     onPress={() => {
-                      // Navigate to Providers list matching this specific service and its category
                       navigation.navigate('Providers', {
                         serviceId: item._id,
                         serviceName: item.name,
@@ -395,8 +405,8 @@ export default function HomeScreen({ navigation }) {
                     </Text>
                   </TouchableOpacity>
                 );
-              })}
-            </View>
+              }}
+            />
           )}
         </View>
 
@@ -820,17 +830,18 @@ const createStyles = (colors, isDark) => StyleSheet.create({
   },
   quickServicesGrid: {
     flexDirection: 'row',
-    justifyContent: 'flex-start',
-    gap: 8
+    alignItems: 'stretch',
+    gap: 10,
+    paddingRight: 8
   },
   quickServiceCard: {
-    width: '23%',
+    width: 96,
     backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: 14,
     paddingVertical: 12,
-    paddingHorizontal: 6,
+    paddingHorizontal: 8,
     alignItems: 'center'
   },
   quickIconCircle: {
@@ -857,11 +868,12 @@ const createStyles = (colors, isDark) => StyleSheet.create({
   },
   popularRow: {
     flexDirection: 'row',
-    justifyContent: 'flex-start',
-    gap: 10
+    alignItems: 'stretch',
+    gap: 10,
+    paddingRight: 8
   },
   popularServiceCard: {
-    width: '31%',
+    width: 118,
     backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.border,

@@ -339,7 +339,47 @@ const runTests = async () => {
       );
     }
 
-    console.log('ALL PRICE NEGOTIATION TESTS PASSED (17/17 scenarios verified).');
+    // 18. Provider-initiated offer on a valid booking resolves booking.customer -> pending_customer -> customer accepts
+    negotiationStore.clear();
+    const provBookingId = new mongoose.Types.ObjectId().toString();
+    bookingStore.set(provBookingId, {
+      _id: provBookingId,
+      bookingReference: 'BK-20261207-UWJ2',
+      customer: custId,
+      provider: provId,
+      service: serviceId,
+      status: 'pending',
+      paymentStatus: 'pending',
+      pricing: { basePrice: 500, totalAmount: 500 },
+      save: async function () { return this; }
+    });
+    const provInitNeg = await negotiationService.createOffer(
+      provUserId,
+      { bookingId: provBookingId, amount: 425, message: 'Special discount' },
+      'provider'
+    );
+    assert.strictEqual(provInitNeg.status, 'pending_customer');
+    assert.strictEqual(provInitNeg.currentOfferAmount, 425);
+    const custAccProvInit = await negotiationService.customerRespond(custUserId, provInitNeg._id, { action: 'accept' });
+    assert.strictEqual(custAccProvInit.status, 'accepted');
+    assert.strictEqual(custAccProvInit.finalAgreedPrice, 425);
+
+    // 19. Invalid customer reference on booking returns clear 404
+    const badCustBookingId = new mongoose.Types.ObjectId().toString();
+    bookingStore.set(badCustBookingId, {
+      _id: badCustBookingId,
+      customer: new mongoose.Types.ObjectId().toString(),
+      provider: provId,
+      service: serviceId,
+      status: 'pending',
+      paymentStatus: 'pending'
+    });
+    await assert.rejects(
+      () => negotiationService.createOffer(provUserId, { bookingId: badCustBookingId, amount: 400 }, 'provider'),
+      (e) => e.statusCode === 404 && /linked customer profile/i.test(e.message)
+    );
+
+    console.log('ALL PRICE NEGOTIATION TESTS PASSED (19/19 scenarios verified).');
   } finally {
     Customer.findOne = originals.custFindOne;
     Customer.findById = originals.custFindById;
