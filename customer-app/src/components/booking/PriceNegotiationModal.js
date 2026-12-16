@@ -42,6 +42,7 @@ export default function PriceNegotiationModal({
   const [offerAmount, setOfferAmount] = useState('');
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [applying, setApplying] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [errorText, setErrorText] = useState(null);
 
@@ -63,21 +64,40 @@ export default function PriceNegotiationModal({
         })
         .catch(() => {})
         .finally(() => setRefreshing(false));
-    } else if (service?._id && provider?._id) {
+    } else if (bookingId) {
+      // Strict booking-wise isolation: never fall back to providerId + serviceId for an existing booking
       setRefreshing(true);
       negotiationApi
-        .getMyNegotiations({ providerId: provider._id, serviceId: service._id })
+        .getMyNegotiations({ bookingId })
         .then((res) => {
           const list = Array.isArray(res?.data) ? res.data : [];
-          const activeOrAgreed = list.find((n) =>
-            ['pending_provider', 'pending_customer', 'accepted'].includes(n.status)
+          const activeOrAgreed = list.find(
+            (n) =>
+              String(n.booking?._id || n.booking || '') === String(bookingId) &&
+              ['pending_provider', 'pending_customer', 'accepted'].includes(n.status)
+          );
+          if (activeOrAgreed) setNegotiation(activeOrAgreed);
+        })
+        .catch(() => {})
+        .finally(() => setRefreshing(false));
+    } else if (service?._id && provider?._id) {
+      // Pre-booking flow: only fetch unlinked negotiations (booking: null)
+      setRefreshing(true);
+      negotiationApi
+        .getMyNegotiations({ providerId: provider._id, serviceId: service._id, unlinkedOnly: true })
+        .then((res) => {
+          const list = Array.isArray(res?.data) ? res.data : [];
+          const activeOrAgreed = list.find(
+            (n) =>
+              !n.booking &&
+              ['pending_provider', 'pending_customer', 'accepted'].includes(n.status)
           );
           if (activeOrAgreed) setNegotiation(activeOrAgreed);
         })
         .catch(() => {})
         .finally(() => setRefreshing(false));
     }
-  }, [visible, existingNegotiation?._id, service?._id, provider?._id]);
+  }, [visible, existingNegotiation?._id, bookingId, service?._id, provider?._id]);
 
   const handleSubmitInitialOffer = async () => {
     if (submitting) return;
@@ -147,6 +167,36 @@ export default function PriceNegotiationModal({
       setErrorText(err?.response?.data?.error?.message || err?.message || 'Action failed.');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleApplyAgreedPrice = async () => {
+    if (applying || !negotiation?._id) return;
+    if (!bookingId) {
+      await onNegotiationUpdated?.(negotiation);
+      onClose?.();
+      return;
+    }
+    setApplying(true);
+    setErrorText(null);
+    try {
+      const res = await negotiationApi.applyToBooking(negotiation._id, bookingId);
+      const updatedNeg = res?.data?.negotiation || negotiation;
+      setNegotiation(updatedNeg);
+      await onNegotiationUpdated?.(updatedNeg, res?.data?.booking);
+      Alert.alert(
+        'Price Applied',
+        `Booking price updated to ₹${updatedNeg.finalAgreedPrice}.`
+      );
+      onClose?.();
+    } catch (err) {
+      setErrorText(
+        err?.response?.data?.error?.message ||
+          err?.message ||
+          'Failed to apply agreed price to booking.'
+      );
+    } finally {
+      setApplying(false);
     }
   };
 
@@ -366,8 +416,18 @@ export default function PriceNegotiationModal({
                 <Text style={styles.agreedText}>
                   Final Agreed Price: ₹{negotiation.finalAgreedPrice} (immutable)
                 </Text>
-                <TouchableOpacity style={styles.acceptBtn} onPress={onClose}>
-                  <Text style={styles.primaryBtnText}>Use ₹{negotiation.finalAgreedPrice}</Text>
+                <TouchableOpacity
+                  style={[styles.acceptBtn, applying && { opacity: 0.7 }]}
+                  onPress={handleApplyAgreedPrice}
+                  disabled={applying}
+                >
+                  {applying ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <Text style={styles.primaryBtnText}>
+                      Use ₹{negotiation.finalAgreedPrice}
+                    </Text>
+                  )}
                 </TouchableOpacity>
               </View>
             ) : null}

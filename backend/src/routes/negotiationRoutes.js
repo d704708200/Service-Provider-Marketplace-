@@ -24,7 +24,8 @@ router.patch('/admin/:id/adjust', authenticate, requireRole('admin'), validateOb
 router.patch('/admin/category/:categoryId/toggle', authenticate, requireRole('admin'), validateObjectId('categoryId'), negotiationController.adminToggleCategoryNegotiation);
 router.patch('/admin/service/:serviceId/toggle', authenticate, requireRole('admin'), validateObjectId('serviceId'), negotiationController.adminToggleServiceNegotiation);
 
-// Shared Detail Route (Ownership enforced inside service)
+// Shared Detail & Apply-to-Booking Routes (Ownership enforced inside service)
+router.post('/:id/apply-to-booking', authenticate, requireRole('customer', 'provider'), validateObjectId('id'), negotiationController.applyToBooking);
 router.get('/:id', authenticate, validateObjectId('id'), negotiationController.getNegotiationById);
 
 module.exports = router;

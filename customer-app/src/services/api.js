@@ -443,6 +443,10 @@ export const negotiationApi = {
   respond: async (id, payload) => {
     const response = await api.post(`/negotiations/${id}/customer-respond`, payload);
     return response.data;
+  },
+  applyToBooking: async (id, bookingId) => {
+    const response = await api.post(`/negotiations/${id}/apply-to-booking`, { bookingId });
+    return response.data;
   }
 };
 

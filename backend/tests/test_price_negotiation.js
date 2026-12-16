@@ -82,6 +82,8 @@ const runTests = async () => {
     availFindOne: Availability.findOne,
     sysFindOne: SystemSetting.findOne,
     negCreate: PriceNegotiation.create,
+    negFind: PriceNegotiation.find,
+    negCountDocuments: PriceNegotiation.countDocuments,
     negFindOne: PriceNegotiation.findOne,
     negFindById: PriceNegotiation.findById,
     negFindOneAndUpdate: PriceNegotiation.findOneAndUpdate,
@@ -89,6 +91,7 @@ const runTests = async () => {
     bookCreate: Booking.create,
     bookFindOne: Booking.findOne,
     bookFindById: Booking.findById,
+    bookFindOneAndUpdate: Booking.findOneAndUpdate,
     bookFindByIdAndUpdate: Booking.findByIdAndUpdate,
     notifCreate: Notification.create,
     sendNotif: notificationService.sendNotification,
@@ -188,6 +191,48 @@ const runTests = async () => {
       const b = bookingStore.get(id?.toString());
       if (b && update.$set) Object.assign(b, update.$set);
       return b || null;
+    };
+    Booking.findOneAndUpdate = async (query, update) => {
+      const b = bookingStore.get(query?._id?.toString());
+      if (!b) return null;
+      if (query.status?.$in && !query.status.$in.includes(b.status)) return null;
+      if (query.paymentStatus?.$nin && query.paymentStatus.$nin.includes(b.paymentStatus)) return null;
+      if (update?.$set) {
+        for (const [k, v] of Object.entries(update.$set)) {
+          if (k.startsWith('pricing.')) {
+            b.pricing = b.pricing || {};
+            b.pricing[k.split('.')[1]] = v;
+          } else if (k.startsWith('accounting.serviceCommission.')) {
+            b.accounting = b.accounting || {};
+            b.accounting.serviceCommission = b.accounting.serviceCommission || {};
+            b.accounting.serviceCommission[k.split('.')[2]] = v;
+          } else if (k.startsWith('accounting.')) {
+            b.accounting = b.accounting || {};
+            b.accounting[k.split('.')[1]] = v;
+          } else {
+            b[k] = v;
+          }
+        }
+      }
+      return b;
+    };
+    PriceNegotiation.find = (filter = {}) => {
+      const items = [...negotiationStore.values()].filter((n) => {
+        if (filter.customer && n.customer?.toString() !== filter.customer.toString()) return false;
+        if (filter.provider && n.provider?.toString() !== filter.provider.toString()) return false;
+        if (filter.service && n.service?.toString() !== filter.service.toString()) return false;
+        if (filter.status && n.status !== filter.status) return false;
+        if ('booking' in filter) {
+          if (filter.booking === null && n.booking !== null && n.booking !== undefined) return false;
+          if (filter.booking !== null && n.booking?.toString() !== filter.booking.toString()) return false;
+        }
+        return true;
+      });
+      return makeChain(items);
+    };
+    PriceNegotiation.countDocuments = async (filter = {}) => {
+      const items = await PriceNegotiation.find(filter);
+      return items.length;
     };
 
     // 1-5: Full sequence: Customer ₹350 -> Provider counters ₹400 -> Customer counters ₹375 -> Provider accepts ₹375
@@ -379,7 +424,98 @@ const runTests = async () => {
       (e) => e.statusCode === 404 && /linked customer profile/i.test(e.message)
     );
 
-    console.log('ALL PRICE NEGOTIATION TESTS PASSED (19/19 scenarios verified).');
+    // 20-25. Booking-wise isolation across 3 bookings + idempotent applyNegotiationToBooking
+    negotiationStore.clear();
+    const bAId = new mongoose.Types.ObjectId().toString();
+    const bBId = new mongoose.Types.ObjectId().toString();
+    const bCId = new mongoose.Types.ObjectId().toString();
+
+    bookingStore.set(bAId, {
+      _id: bAId, customer: custId, provider: provId, service: serviceId,
+      status: 'accepted', paymentStatus: 'pending', originalServicePrice: 10,
+      pricing: { basePrice: 10, tax: 0, discount: 0, totalAmount: 10 },
+      accounting: {
+        originalServicePrice: 10, serviceCommissionRate: 15,
+        customerApprovedPartsAmount: 50, approvedLabourCharge: 20, labourCommissionAmount: 3,
+        serviceCommission: { eligibleAmount: 10, calculatedAmount: 1.5 }
+      }
+    });
+    bookingStore.set(bBId, {
+      _id: bBId, customer: custId, provider: provId, service: serviceId,
+      status: 'pending', paymentStatus: 'pending', originalServicePrice: 500,
+      pricing: { basePrice: 500, tax: 0, discount: 0, totalAmount: 500 },
+      negotiation: null, isNegotiated: false, negotiationStatus: 'none'
+    });
+    bookingStore.set(bCId, {
+      _id: bCId, customer: custId, provider: provId, service: serviceId,
+      status: 'accepted', paymentStatus: 'pending', originalServicePrice: 1000,
+      pricing: { basePrice: 1000, tax: 0, discount: 0, totalAmount: 1000 },
+      accounting: { originalServicePrice: 1000, serviceCommissionRate: 15 }
+    });
+
+    const negAId = new mongoose.Types.ObjectId().toString();
+    negotiationStore.set(negAId, {
+      _id: negAId, negotiationReference: 'NEG-A', booking: bAId,
+      customer: custId, provider: provId, service: serviceId,
+      originalListedPrice: 10, currentOfferAmount: 9, finalAgreedPrice: 9, status: 'accepted'
+    });
+    const negCId = new mongoose.Types.ObjectId().toString();
+    negotiationStore.set(negCId, {
+      _id: negCId, negotiationReference: 'NEG-C', booking: bCId,
+      customer: custId, provider: provId, service: serviceId,
+      originalListedPrice: 1000, currentOfferAmount: 800, finalAgreedPrice: 800, status: 'accepted'
+    });
+
+    // Booking B (no negotiation) must return empty when queried by bookingId
+    const bBList = await negotiationService.getCustomerNegotiations(custUserId, { bookingId: bBId });
+    assert.strictEqual(bBList.length, 0, 'Booking B must not see Booking A or C negotiations');
+
+    // Pre-booking unlinkedOnly=true must exclude linked booking negotiations
+    const unlinkedList = await negotiationService.getCustomerNegotiations(custUserId, {
+      providerId: provId, serviceId, unlinkedOnly: true
+    });
+    assert.strictEqual(unlinkedList.length, 0, 'unlinkedOnly must not return booking-linked negotiations');
+
+    // Apply ₹9 to Booking A (preserving parts=50, labour=20, labourComm=3)
+    const appliedA = await negotiationService.applyNegotiationToBooking(custUserId, 'customer', negAId, bAId);
+    assert.strictEqual(appliedA.booking.pricing.basePrice, 9);
+    assert.strictEqual(appliedA.booking.pricing.totalAmount, 9);
+    assert.strictEqual(appliedA.booking.accounting.totalCustomerPayable, 79); // 9 + 50 + 20
+    assert.strictEqual(appliedA.booking.serviceCommissionAmount, 1.35);
+    assert.strictEqual(appliedA.booking.totalPlatformCommission, 4.35); // 1.35 + 3
+
+    // Idempotent repeat call must succeed without changing values
+    const appliedARepeat = await negotiationService.applyNegotiationToBooking(provUserId, 'provider', negAId, bAId);
+    assert.strictEqual(appliedARepeat.booking.pricing.totalAmount, 9);
+    assert.strictEqual(appliedARepeat.booking.accounting.totalCustomerPayable, 79);
+
+    // Apply ₹800 to Booking C; Booking B remains ₹500
+    const appliedC = await negotiationService.applyNegotiationToBooking(custUserId, 'customer', negCId, bCId);
+    assert.strictEqual(appliedC.booking.pricing.totalAmount, 800);
+    assert.strictEqual(bookingStore.get(bBId).pricing.totalAmount, 500);
+
+    // Mismatched bookingId, unauthorized user, paid booking, completed booking rejected
+    await assert.rejects(
+      () => negotiationService.applyNegotiationToBooking(custUserId, 'customer', negAId, bBId),
+      (e) => e.statusCode === 409
+    );
+    await assert.rejects(
+      () => negotiationService.applyNegotiationToBooking(otherCustUserId, 'customer', negAId, bAId),
+      (e) => e.statusCode === 403
+    );
+    bookingStore.get(bAId).paymentStatus = 'paid';
+    await assert.rejects(
+      () => negotiationService.applyNegotiationToBooking(custUserId, 'customer', negAId, bAId),
+      (e) => e.statusCode === 409
+    );
+    bookingStore.get(bAId).paymentStatus = 'pending';
+    bookingStore.get(bAId).status = 'completed';
+    await assert.rejects(
+      () => negotiationService.applyNegotiationToBooking(custUserId, 'customer', negAId, bAId),
+      (e) => e.statusCode === 409
+    );
+
+    console.log('ALL PRICE NEGOTIATION TESTS PASSED (25/25 scenarios verified).');
   } finally {
     Customer.findOne = originals.custFindOne;
     Customer.findById = originals.custFindById;
@@ -390,6 +526,8 @@ const runTests = async () => {
     Availability.findOne = originals.availFindOne;
     SystemSetting.findOne = originals.sysFindOne;
     PriceNegotiation.create = originals.negCreate;
+    PriceNegotiation.find = originals.negFind;
+    PriceNegotiation.countDocuments = originals.negCountDocuments;
     PriceNegotiation.findOne = originals.negFindOne;
     PriceNegotiation.findById = originals.negFindById;
     PriceNegotiation.findOneAndUpdate = originals.negFindOneAndUpdate;
@@ -397,6 +535,7 @@ const runTests = async () => {
     Booking.create = originals.bookCreate;
     Booking.findOne = originals.bookFindOne;
     Booking.findById = originals.bookFindById;
+    Booking.findOneAndUpdate = originals.bookFindOneAndUpdate;
     Booking.findByIdAndUpdate = originals.bookFindByIdAndUpdate;
     Notification.create = originals.notifCreate;
     notificationService.sendNotification = originals.sendNotif;

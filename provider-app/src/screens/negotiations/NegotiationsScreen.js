@@ -12,6 +12,7 @@ import {
   ActivityIndicator
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
 import { negotiationApi } from '../../services/api';
@@ -28,6 +29,7 @@ const STATUS_BADGE = {
 
 export default function NegotiationsScreen({ navigation }) {
   const { colors, isDark } = useTheme();
+  const insets = useSafeAreaInsets();
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
   const [negotiations, setNegotiations] = useState([]);
@@ -242,7 +244,7 @@ export default function NegotiationsScreen({ navigation }) {
   };
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { paddingTop: insets.top }]}>
       <Header
         title={`Price Negotiations${pendingCount > 0 ? ` (${pendingCount})` : ''}`}
         showBack
@@ -269,7 +271,10 @@ export default function NegotiationsScreen({ navigation }) {
           data={negotiations}
           keyExtractor={(item) => item._id}
           renderItem={renderItem}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[
+            styles.listContent,
+            { paddingBottom: Math.max(24, insets.bottom + 16) }
+          ]}
           refreshControl={
             <RefreshControl refreshing={refreshing} onRefresh={() => fetchNegotiations(true)} />
           }

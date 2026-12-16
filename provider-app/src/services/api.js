@@ -450,6 +450,10 @@ export const negotiationApi = {
     const response = await api.post(`/negotiations/${id}/provider-respond`, payload);
     return response.data;
   },
+  applyToBooking: async (id, bookingId) => {
+    const response = await api.post(`/negotiations/${id}/apply-to-booking`, { bookingId });
+    return response.data;
+  },
   togglePreference: async (acceptsNegotiation) => {
     const response = await api.patch('/negotiations/provider/preference', { acceptsNegotiation });
     return response.data;

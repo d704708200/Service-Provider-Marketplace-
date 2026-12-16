@@ -204,53 +204,171 @@ const assertBookingNegotiable = async (bookingId, customerId) => {
 
 const applyAgreedPriceToBooking = async (negotiation) => {
   if (!negotiation?.booking) return null;
-  const booking = await Booking.findById(negotiation.booking);
-  if (!booking) return null;
-
-  if (!['pending', 'accepted'].includes(booking.status) || booking.paymentStatus === 'paid') {
-    const err = new Error('Cannot apply negotiated price to a paid, in-progress, completed, or cancelled booking');
+  if (negotiation.status !== 'accepted') {
+    const err = new Error('Only accepted negotiations can be applied to a booking');
     err.statusCode = 409;
     throw err;
   }
 
   const agreedPrice = Number(negotiation.finalAgreedPrice);
-  const serviceRate = Number(booking.accounting?.serviceCommissionRate ?? booking.platformCommissionRate ?? 15);
-  const serviceCommAmount = Math.round(agreedPrice * (serviceRate / 100) * 100) / 100;
-  const providerNet = Math.round((agreedPrice - serviceCommAmount) * 100) / 100;
+  if (!Number.isFinite(agreedPrice) || agreedPrice <= 0) {
+    const err = new Error('Final agreed price must be a valid positive amount');
+    err.statusCode = 400;
+    throw err;
+  }
 
-  booking.negotiation = negotiation._id;
-  booking.negotiatedPrice = agreedPrice;
-  booking.isNegotiated = true;
-  booking.negotiationStatus = 'agreed';
-  if (!booking.originalServicePrice) {
-    booking.originalServicePrice = negotiation.originalListedPrice;
+  const booking = await Booking.findById(negotiation.booking);
+  if (!booking) {
+    const err = new Error('Booking not found');
+    err.statusCode = 404;
+    throw err;
   }
-  booking.pricing = {
-    basePrice: agreedPrice,
-    tax: 0,
-    discount: 0,
-    totalAmount: agreedPrice
+
+  if (booking.negotiation && toIdString(booking.negotiation) !== toIdString(negotiation._id)) {
+    const err = new Error('Booking is already linked to a different negotiation');
+    err.statusCode = 409;
+    throw err;
+  }
+
+  if (!['pending', 'accepted'].includes(booking.status) || ['paid', 'refunded'].includes(booking.paymentStatus)) {
+    const err = new Error('Cannot apply negotiated price to a paid, refunded, in-progress, completed, or cancelled booking');
+    err.statusCode = 409;
+    throw err;
+  }
+
+  const tax = Number(booking.pricing?.tax || 0);
+  const discount = Number(booking.pricing?.discount || 0);
+  const newTotalAmount = Math.max(0, Math.round((agreedPrice + tax - discount) * 100) / 100);
+
+  // Idempotent return if this exact agreed price is already synced on the booking
+  if (
+    toIdString(booking.negotiation) === toIdString(negotiation._id) &&
+    booking.isNegotiated === true &&
+    booking.negotiationStatus === 'agreed' &&
+    Number(booking.negotiatedPrice) === agreedPrice &&
+    Number(booking.pricing?.basePrice) === agreedPrice &&
+    Number(booking.pricing?.totalAmount) === newTotalAmount
+  ) {
+    return booking;
+  }
+
+  const approvedParts = Number(booking.accounting?.customerApprovedPartsAmount || 0);
+  const approvedLabour = Number(booking.accounting?.approvedLabourCharge || 0);
+  const labourComm = Number(booking.accounting?.labourCommissionAmount ?? booking.labourCommissionAmount ?? 0);
+
+  const serviceRate = Number(
+    booking.accounting?.serviceCommissionRate ??
+      booking.serviceCommissionRate ??
+      booking.platformCommissionRate ??
+      15
+  );
+  const serviceCommAmount = Math.round(agreedPrice * (serviceRate / 100) * 100) / 100;
+  const totalPlatformCommission = Math.round((serviceCommAmount + labourComm) * 100) / 100;
+  const commissionableAmount = Math.round((agreedPrice + approvedLabour) * 100) / 100;
+  const totalCustomerPayable = Math.round((newTotalAmount + approvedParts + approvedLabour) * 100) / 100;
+  const providerNet = Math.round((totalCustomerPayable - totalPlatformCommission) * 100) / 100;
+  const preservedOriginalPrice = Number(
+    booking.originalServicePrice || negotiation.originalListedPrice || booking.pricing?.basePrice || agreedPrice
+  );
+
+  const setFields = {
+    negotiation: negotiation._id,
+    negotiatedPrice: agreedPrice,
+    isNegotiated: true,
+    negotiationStatus: 'agreed',
+    originalServicePrice: preservedOriginalPrice,
+    'pricing.basePrice': agreedPrice,
+    'pricing.tax': tax,
+    'pricing.discount': discount,
+    'pricing.totalAmount': newTotalAmount,
+    commissionableAmount,
+    serviceCommissionAmount: serviceCommAmount,
+    totalPlatformCommission,
+    platformCommissionAmount: totalPlatformCommission,
+    providerNetEarning: providerNet,
+    'accounting.originalServicePrice': Number(booking.accounting?.originalServicePrice || preservedOriginalPrice),
+    'accounting.negotiation': negotiation._id,
+    'accounting.negotiatedPrice': agreedPrice,
+    'accounting.isNegotiated': true,
+    'accounting.negotiationStatus': 'agreed',
+    'accounting.totalCustomerPayable': totalCustomerPayable,
+    'accounting.commissionableAmount': commissionableAmount,
+    'accounting.serviceCommissionAmount': serviceCommAmount,
+    'accounting.totalPlatformCommission': totalPlatformCommission,
+    'accounting.platformCommissionAmount': totalPlatformCommission,
+    'accounting.providerNetEarning': providerNet
   };
-  booking.commissionableAmount = agreedPrice;
-  booking.serviceCommissionAmount = serviceCommAmount;
-  booking.totalPlatformCommission = serviceCommAmount;
-  booking.platformCommissionAmount = serviceCommAmount;
-  booking.providerNetEarning = providerNet;
-  if (booking.accounting) {
-    booking.accounting.originalServicePrice = agreedPrice;
-    booking.accounting.totalCustomerPayable = agreedPrice;
-    booking.accounting.commissionableAmount = agreedPrice;
-    booking.accounting.serviceCommissionAmount = serviceCommAmount;
-    booking.accounting.totalPlatformCommission = serviceCommAmount;
-    booking.accounting.platformCommissionAmount = serviceCommAmount;
-    booking.accounting.providerNetEarning = providerNet;
-    if (booking.accounting.serviceCommission) {
-      booking.accounting.serviceCommission.eligibleAmount = agreedPrice;
-      booking.accounting.serviceCommission.calculatedAmount = serviceCommAmount;
-    }
+
+  if (booking.accounting?.serviceCommission) {
+    setFields['accounting.serviceCommission.eligibleAmount'] = agreedPrice;
+    setFields['accounting.serviceCommission.calculatedAmount'] = serviceCommAmount;
   }
-  await booking.save();
-  return booking;
+
+  const updated = await Booking.findOneAndUpdate(
+    {
+      _id: booking._id,
+      status: { $in: ['pending', 'accepted'] },
+      paymentStatus: { $nin: ['paid', 'refunded'] }
+    },
+    { $set: setFields },
+    { new: true }
+  );
+
+  if (!updated) {
+    const err = new Error('Booking state changed concurrently or is no longer eligible for price update');
+    err.statusCode = 409;
+    throw err;
+  }
+
+  return updated;
+};
+
+/**
+ * Idempotently apply an accepted negotiation's finalAgreedPrice to its linked booking
+ */
+const applyNegotiationToBooking = async (userId, callerRole, negotiationId, bookingId = null) => {
+  const authUserId = assertValidUserId(userId);
+  const neg = await PriceNegotiation.findById(negotiationId);
+  if (!neg) {
+    const err = new Error('Price negotiation not found');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  if (callerRole === 'customer') {
+    const customer = await Customer.findOne({ user: authUserId });
+    if (!customer || toIdString(neg.customer) !== toIdString(customer._id)) {
+      const err = new Error('Access denied: You do not own this negotiation');
+      err.statusCode = 403;
+      throw err;
+    }
+  } else if (callerRole === 'provider') {
+    const provider = await Provider.findOne({ user: authUserId });
+    if (!provider || toIdString(neg.provider) !== toIdString(provider._id)) {
+      const err = new Error('Access denied: You do not own this negotiation');
+      err.statusCode = 403;
+      throw err;
+    }
+  } else {
+    const err = new Error('Access denied');
+    err.statusCode = 403;
+    throw err;
+  }
+
+  if (!neg.booking) {
+    const err = new Error('This negotiation is not linked to an existing booking');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  if (bookingId && toIdString(neg.booking) !== toIdString(bookingId)) {
+    const err = new Error('Negotiation does not belong to the specified booking');
+    err.statusCode = 409;
+    throw err;
+  }
+
+  const updatedBooking = await applyAgreedPriceToBooking(neg);
+  return { negotiation: neg, booking: updatedBooking };
 };
 
 const sendNegotiationNotification = async ({ recipientUserIds, title, body, negotiation, eventType }) => {
@@ -1002,9 +1120,15 @@ const getCustomerNegotiations = async (userId, query = {}) => {
   }
   const filter = { customer: customer._id };
   if (query.status) filter.status = query.status;
-  if (query.bookingId) filter.booking = query.bookingId;
-  if (query.providerId) filter.provider = query.providerId;
-  if (query.serviceId) filter.service = query.serviceId;
+  if (query.bookingId) {
+    filter.booking = query.bookingId;
+  } else {
+    if (query.unlinkedOnly === true || query.unlinkedOnly === 'true') {
+      filter.booking = null;
+    }
+    if (query.providerId) filter.provider = query.providerId;
+    if (query.serviceId) filter.service = query.serviceId;
+  }
 
   return PriceNegotiation.find(filter)
     .populate('provider', 'businessName rating')
@@ -1024,7 +1148,11 @@ const getProviderNegotiations = async (userId, query = {}) => {
   }
   const filter = { provider: provider._id };
   if (query.status) filter.status = query.status;
-  if (query.bookingId) filter.booking = query.bookingId;
+  if (query.bookingId) {
+    filter.booking = query.bookingId;
+  } else if (query.unlinkedOnly === true || query.unlinkedOnly === 'true') {
+    filter.booking = null;
+  }
 
   const [items, pendingCount] = await Promise.all([
     PriceNegotiation.find(filter)
@@ -1209,6 +1337,7 @@ module.exports = {
   getCustomerNegotiations,
   getProviderNegotiations,
   getNegotiationById,
+  applyNegotiationToBooking,
   providerToggleNegotiation,
   adminListNegotiations,
   adminAdjustNegotiation,

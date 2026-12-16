@@ -39,6 +39,7 @@ export default function ProviderNegotiationModal({
   const [offerAmount, setOfferAmount] = useState('');
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [applying, setApplying] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [errorText, setErrorText] = useState(null);
 
@@ -139,6 +140,31 @@ export default function ProviderNegotiationModal({
       setErrorText(err?.response?.data?.error?.message || err?.message || 'Action failed.');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleApplyAgreedPrice = async () => {
+    if (applying || !negotiation?._id || !booking?._id) return;
+    setApplying(true);
+    setErrorText(null);
+    try {
+      const res = await negotiationApi.applyToBooking(negotiation._id, booking._id);
+      const updatedNeg = res?.data?.negotiation || negotiation;
+      setNegotiation(updatedNeg);
+      await onNegotiationUpdated?.(updatedNeg, res?.data?.booking);
+      Alert.alert(
+        'Price Applied',
+        `Booking price updated to ₹${updatedNeg.finalAgreedPrice}.`
+      );
+      onClose?.();
+    } catch (err) {
+      setErrorText(
+        err?.response?.data?.error?.message ||
+          err?.message ||
+          'Failed to apply agreed price to booking.'
+      );
+    } finally {
+      setApplying(false);
     }
   };
 
@@ -354,6 +380,21 @@ export default function ProviderNegotiationModal({
                 <Text style={styles.agreedText}>
                   Final Agreed Price: ₹{negotiation.finalAgreedPrice} (immutable)
                 </Text>
+                {booking?._id && canModifyBooking ? (
+                  <TouchableOpacity
+                    style={[styles.acceptBtn, { marginTop: 6, alignSelf: 'stretch' }, applying && { opacity: 0.7 }]}
+                    onPress={handleApplyAgreedPrice}
+                    disabled={applying}
+                  >
+                    {applying ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <Text style={styles.primaryBtnText}>
+                        Use ₹{negotiation.finalAgreedPrice}
+                      </Text>
+                    )}
+                  </TouchableOpacity>
+                ) : null}
               </View>
             ) : null}
           </ScrollView>

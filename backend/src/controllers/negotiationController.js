@@ -153,6 +153,20 @@ const adminToggleServiceNegotiation = async (req, res, next) => {
   }
 };
 
+const applyToBooking = async (req, res, next) => {
+  try {
+    const result = await negotiationService.applyNegotiationToBooking(
+      getAuthUserId(req),
+      req.user?.role,
+      req.params.id,
+      req.body?.bookingId || null
+    );
+    return sendSuccess(res, result, 'Agreed price applied to booking successfully');
+  } catch (err) {
+    next(err);
+  }
+};
+
 module.exports = {
   createOffer,
   getCustomerNegotiations,
@@ -161,6 +175,7 @@ module.exports = {
   providerRespond,
   providerToggleNegotiation,
   getNegotiationById,
+  applyToBooking,
   getConfig,
   updateConfig,
   adminListNegotiations,
