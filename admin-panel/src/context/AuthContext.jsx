@@ -61,6 +61,9 @@ export const AuthProvider = ({ children }) => {
       } catch (err) {
         // Token invalid, expired, or server unreachable
         logout();
+        if (err?.response?.status === 401) {
+          setError(err?.userMessage || 'Session expired. Please sign in again.');
+        }
       } finally {
         setIsLoading(false);
       }

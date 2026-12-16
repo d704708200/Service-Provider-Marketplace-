@@ -44,8 +44,8 @@ const NegotiationsPage = () => {
 
       const [negRes, catRes, srvRes] = await Promise.all([
         negotiationApi.listAll(params),
-        categoryApi.getAdminCategories({ limit: 100 }).catch(() => ({ data: { categories: [] } })),
-        serviceApi.getServices({ limit: 100 }).catch(() => ({ data: { services: [] } }))
+        categoryApi.getAdminCategories({ limit: 100 }),
+        serviceApi.getAdminServices({ limit: 100 })
       ]);
 
       const payload = negRes?.data || {};
@@ -54,8 +54,18 @@ const NegotiationsPage = () => {
         setMaxCounterRounds(payload.config.maxCounterRounds ?? 3);
         setOfferExpiryHours(payload.config.offerExpiryHours ?? 24);
       }
-      setCategories(catRes?.data?.categories || catRes?.data || []);
-      setServices(srvRes?.data?.services || srvRes?.data || []);
+      const catList = Array.isArray(catRes?.data?.categories)
+        ? catRes.data.categories
+        : Array.isArray(catRes?.data)
+        ? catRes.data
+        : [];
+      const srvList = Array.isArray(srvRes?.data?.services)
+        ? srvRes.data.services
+        : Array.isArray(srvRes?.data)
+        ? srvRes.data
+        : [];
+      setCategories(catList);
+      setServices(srvList);
     } catch (err) {
       setError(err.userMessage || err.message || 'Failed to load negotiations');
     } finally {
