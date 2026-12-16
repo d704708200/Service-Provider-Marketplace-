@@ -3,12 +3,14 @@ const negotiationService = require('../services/negotiationService');
 const sendSuccess = (res, data, message, statusCode = 200) =>
   res.status(statusCode).json({ success: true, message, data });
 
+const getAuthUserId = (req) => req.user?._id || req.user?.userId || req.user?.id || null;
+
 const createOffer = async (req, res, next) => {
   try {
     const negotiation = await negotiationService.createOffer(
-      req.user.userId,
+      getAuthUserId(req),
       req.body,
-      req.user.role
+      req.user?.role
     );
     return sendSuccess(res, negotiation, 'Price offer submitted successfully', 201);
   } catch (err) {
@@ -18,7 +20,7 @@ const createOffer = async (req, res, next) => {
 
 const getCustomerNegotiations = async (req, res, next) => {
   try {
-    const negotiations = await negotiationService.getCustomerNegotiations(req.user.userId, req.query);
+    const negotiations = await negotiationService.getCustomerNegotiations(getAuthUserId(req), req.query);
     return sendSuccess(res, negotiations, 'Customer negotiations retrieved successfully');
   } catch (err) {
     next(err);
@@ -28,7 +30,7 @@ const getCustomerNegotiations = async (req, res, next) => {
 const customerRespond = async (req, res, next) => {
   try {
     const negotiation = await negotiationService.customerRespond(
-      req.user.userId,
+      getAuthUserId(req),
       req.params.id,
       req.body
     );
@@ -40,7 +42,7 @@ const customerRespond = async (req, res, next) => {
 
 const getProviderNegotiations = async (req, res, next) => {
   try {
-    const data = await negotiationService.getProviderNegotiations(req.user.userId, req.query);
+    const data = await negotiationService.getProviderNegotiations(getAuthUserId(req), req.query);
     return sendSuccess(res, data, 'Provider negotiations retrieved successfully');
   } catch (err) {
     next(err);
@@ -50,7 +52,7 @@ const getProviderNegotiations = async (req, res, next) => {
 const providerRespond = async (req, res, next) => {
   try {
     const negotiation = await negotiationService.providerRespond(
-      req.user.userId,
+      getAuthUserId(req),
       req.params.id,
       req.body
     );
@@ -63,7 +65,7 @@ const providerRespond = async (req, res, next) => {
 const providerToggleNegotiation = async (req, res, next) => {
   try {
     const provider = await negotiationService.providerToggleNegotiation(
-      req.user.userId,
+      getAuthUserId(req),
       req.body.acceptsNegotiation
     );
     return sendSuccess(res, provider, 'Provider negotiation preference updated');
@@ -75,8 +77,8 @@ const providerToggleNegotiation = async (req, res, next) => {
 const getNegotiationById = async (req, res, next) => {
   try {
     const negotiation = await negotiationService.getNegotiationById(
-      req.user.userId,
-      req.user.role,
+      getAuthUserId(req),
+      req.user?.role,
       req.params.id
     );
     return sendSuccess(res, negotiation, 'Negotiation details retrieved');
@@ -96,7 +98,7 @@ const getConfig = async (req, res, next) => {
 
 const updateConfig = async (req, res, next) => {
   try {
-    const config = await negotiationService.updateNegotiationConfig(req.user.userId, req.body);
+    const config = await negotiationService.updateNegotiationConfig(getAuthUserId(req), req.body);
     return sendSuccess(res, config, 'Negotiation configuration updated');
   } catch (err) {
     next(err);
@@ -115,7 +117,7 @@ const adminListNegotiations = async (req, res, next) => {
 const adminAdjustNegotiation = async (req, res, next) => {
   try {
     const updated = await negotiationService.adminAdjustNegotiation(
-      req.user.userId,
+      getAuthUserId(req),
       req.params.id,
       req.body
     );

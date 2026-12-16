@@ -16,6 +16,23 @@ const DEFAULT_EXPIRY_HOURS = 24;
 const SETTING_KEY_MAX_ROUNDS = 'negotiation_max_counter_rounds';
 const SETTING_KEY_EXPIRY_HOURS = 'negotiation_offer_expiry_hours';
 
+const toIdString = (val) => {
+  if (!val) return '';
+  if (typeof val === 'string') return val.trim();
+  if (val._id) return String(val._id);
+  return String(val);
+};
+
+const assertValidUserId = (userId) => {
+  const id = toIdString(userId);
+  if (!id) {
+    const err = new Error('Authenticated user ID is missing');
+    err.statusCode = 401;
+    throw err;
+  }
+  return id;
+};
+
 const generateNegotiationReference = () => {
   const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
   const randomChars = Math.random().toString(36).substring(2, 6).toUpperCase();
@@ -167,7 +184,7 @@ const assertBookingNegotiable = async (bookingId, customerId) => {
     err.statusCode = 404;
     throw err;
   }
-  if (customerId && booking.customer.toString() !== customerId.toString()) {
+  if (customerId && toIdString(booking.customer) !== toIdString(customerId)) {
     const err = new Error('Access denied: You do not own this booking');
     err.statusCode = 403;
     throw err;
@@ -246,9 +263,9 @@ const sendNegotiationNotification = async ({ recipientUserIds, title, body, nego
       body,
       type: 'booking',
       data: {
-        negotiationId: negotiation._id.toString(),
+        negotiationId: toIdString(negotiation._id),
         negotiationReference: negotiation.negotiationReference,
-        bookingId: negotiation.booking ? negotiation.booking.toString() : '',
+        bookingId: toIdString(negotiation.booking),
         eventType
       },
       bookingId: negotiation.booking || undefined,
@@ -316,7 +333,8 @@ const expireIfNeeded = async (neg) => {
  * Submit initial price offer (Customer pre-booking or on own booking; Provider on assigned booking)
  */
 const createOffer = async (userId, payload, callerRole = 'customer') => {
-  const { serviceId, providerId, tagId, bookingId, amount, message } = payload;
+  const authUserId = assertValidUserId(userId);
+  const { serviceId, providerId, tagId, bookingId, amount, message } = payload || {};
 
   let booking = null;
   let customer = null;
@@ -356,7 +374,7 @@ const createOffer = async (userId, payload, callerRole = 'customer') => {
       throw err;
     }
 
-    if (callerRole === 'customer' && customer.user?.toString() !== userId.toString()) {
+    if (callerRole === 'customer' && toIdString(customer.user) !== authUserId) {
       const err = new Error('Access denied: You do not own this booking');
       err.statusCode = 403;
       throw err;
@@ -367,7 +385,7 @@ const createOffer = async (userId, payload, callerRole = 'customer') => {
       err.statusCode = 400;
       throw err;
     }
-    customer = await Customer.findOne({ user: userId });
+    customer = await Customer.findOne({ user: authUserId });
     if (!customer) {
       const err = new Error('Customer profile not found');
       err.statusCode = 404;
@@ -403,8 +421,8 @@ const createOffer = async (userId, payload, callerRole = 'customer') => {
   }
 
   if (callerRole === 'provider') {
-    const callerProvider = await Provider.findOne({ user: userId });
-    if (!callerProvider || callerProvider._id.toString() !== provider._id.toString()) {
+    const callerProvider = await Provider.findOne({ user: authUserId });
+    if (!callerProvider || toIdString(callerProvider._id) !== toIdString(provider._id)) {
       const err = new Error('Access denied: You are not assigned to this booking');
       err.statusCode = 403;
       throw err;
@@ -537,7 +555,7 @@ const providerRespond = async (userId, negotiationId, { action, amount, message 
     err.statusCode = 404;
     throw err;
   }
-  if (neg.provider.toString() !== provider._id.toString()) {
+  if (toIdString(neg.provider) !== toIdString(provider._id)) {
     const err = new Error('Access denied: You do not own this negotiation');
     err.statusCode = 403;
     throw err;
@@ -747,7 +765,7 @@ const customerRespond = async (userId, negotiationId, { action, amount, message 
     err.statusCode = 404;
     throw err;
   }
-  if (neg.customer.toString() !== customer._id.toString()) {
+  if (toIdString(neg.customer) !== toIdString(customer._id)) {
     const err = new Error('Access denied: You do not own this negotiation');
     err.statusCode = 403;
     throw err;
@@ -1042,14 +1060,14 @@ const getNegotiationById = async (userId, role, negotiationId) => {
 
   if (role === 'customer') {
     const customer = await Customer.findOne({ user: userId }).select('_id').lean();
-    if (!customer || neg.customer?._id?.toString() !== customer._id.toString()) {
+    if (!customer || toIdString(neg.customer) !== toIdString(customer._id)) {
       const err = new Error('Access denied');
       err.statusCode = 403;
       throw err;
     }
   } else if (role === 'provider') {
     const provider = await Provider.findOne({ user: userId }).select('_id').lean();
-    if (!provider || neg.provider?._id?.toString() !== provider._id.toString()) {
+    if (!provider || toIdString(neg.provider) !== toIdString(provider._id)) {
       const err = new Error('Access denied');
       err.statusCode = 403;
       throw err;

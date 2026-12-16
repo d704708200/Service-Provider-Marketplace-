@@ -81,6 +81,12 @@ export default function PriceNegotiationModal({
 
   const handleSubmitInitialOffer = async () => {
     if (submitting) return;
+    const resolvedServiceId = service?._id || service;
+    const resolvedProviderId = provider?._id || provider;
+    if (!bookingId && (!resolvedServiceId || !resolvedProviderId)) {
+      setErrorText('Missing service or provider details for this negotiation.');
+      return;
+    }
     const numeric = Number(offerAmount);
     if (!Number.isFinite(numeric) || numeric <= 0) {
       setErrorText('Please enter a valid positive offer amount.');
@@ -90,8 +96,8 @@ export default function PriceNegotiationModal({
     setErrorText(null);
     try {
       const res = await negotiationApi.createOffer({
-        serviceId: service?._id,
-        providerId: provider?._id,
+        serviceId: resolvedServiceId || undefined,
+        providerId: resolvedProviderId || undefined,
         bookingId: bookingId || undefined,
         amount: numeric,
         message: message.trim()
@@ -101,6 +107,7 @@ export default function PriceNegotiationModal({
         setOfferAmount('');
         setMessage('');
         onNegotiationUpdated?.(res.data);
+        Alert.alert('Offer Sent', `Your price offer of ₹${res.data.currentOfferAmount} has been submitted.`);
       }
     } catch (err) {
       setErrorText(err?.response?.data?.error?.message || err?.message || 'Failed to submit offer.');
