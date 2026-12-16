@@ -16,6 +16,7 @@ import ReviewsScreen from '../screens/reviews/ReviewsScreen';
 import ProviderTermsScreen from '../screens/legal/ProviderTermsScreen';
 import TermsAcceptanceScreen from '../screens/legal/TermsAcceptanceScreen';
 import SupportScreen from '../screens/support/SupportScreen';
+import NegotiationsScreen from '../screens/negotiations/NegotiationsScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -35,6 +36,7 @@ export default function RootNavigator() {
           <Stack.Screen name="TermsAcceptance" component={TermsAcceptanceScreen} />
           <Stack.Screen name="ProviderTerms" component={ProviderTermsScreen} />
           <Stack.Screen name="Support" component={SupportScreen} />
+          <Stack.Screen name="Negotiations" component={NegotiationsScreen} />
         </>
       ) : (
         <>
@@ -50,6 +52,7 @@ export default function RootNavigator() {
           <Stack.Screen name="Reviews" component={ReviewsScreen} />
           <Stack.Screen name="ProviderTerms" component={ProviderTermsScreen} />
           <Stack.Screen name="Support" component={SupportScreen} />
+          <Stack.Screen name="Negotiations" component={NegotiationsScreen} />
         </>
       )}
     </Stack.Navigator>

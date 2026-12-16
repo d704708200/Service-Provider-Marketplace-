@@ -62,6 +62,15 @@ const categorySchema = new mongoose.Schema(
     popularServicesOrder: {
       type: Number,
       default: 0
+    },
+    allowNegotiation: {
+      type: Boolean,
+      default: false
+    },
+    minNegotiationPrice: {
+      type: Number,
+      min: 0,
+      default: null
     }
   },
   {

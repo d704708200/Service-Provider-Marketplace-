@@ -10,6 +10,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
 import { providerApi, reviewApi, serviceApi } from '../../services/api';
 import { Header, Card, Badge, Button, LoadingScreen, ErrorView } from '../../components/common';
+import PriceNegotiationModal from '../../components/booking/PriceNegotiationModal';
 import { formatRating, formatReviewCount, formatExperience } from '../../utils/formatters';
 import { spacing, typography, borderRadius, shadows } from '../../theme';
 
@@ -34,6 +35,9 @@ export default function ProviderDetailScreen({ route, navigation }) {
   const [providerReviews, setProviderReviews] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [negotiationModalVisible, setNegotiationModalVisible] = useState(false);
+  const [negotiationTargetService, setNegotiationTargetService] = useState(null);
+  const [agreedNegotiation, setAgreedNegotiation] = useState(null);
 
   const fetchDetail = useCallback(async () => {
     if (!providerId) return;
@@ -287,24 +291,47 @@ export default function ProviderDetailScreen({ route, navigation }) {
                         ₹{Number(srv.basePrice || srv.price || 0).toLocaleString('en-IN')} • {srv.estimatedDurationMinutes || 60} mins
                       </Text>
                     </View>
-                    <Button
-                      title="Book"
-                      size="sm"
-                      onPress={() =>
-                        navigation.navigate('RequestService', {
-                          providerId: provider._id,
-                          provider,
-                          serviceId: srv._id,
-                          service: srv,
-                          tagId: tagId || undefined,
-                          tagName: tagName || undefined,
-                          categoryId: categoryId || undefined,
-                          categoryName: categoryName || undefined,
-                          standardRate,
-                          rateStatus
-                        })
-                      }
-                    />
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      {(srv.allowNegotiation || srv.category?.allowNegotiation) && provider?.acceptsNegotiation !== false && (
+                        <Button
+                          title="Negotiate"
+                          size="sm"
+                          variant="outline"
+                          onPress={() => {
+                            setNegotiationTargetService(srv);
+                            setNegotiationModalVisible(true);
+                          }}
+                        />
+                      )}
+                      <Button
+                        title="Book"
+                        size="sm"
+                        onPress={() =>
+                          navigation.navigate('RequestService', {
+                            providerId: provider._id,
+                            provider,
+                            serviceId: srv._id,
+                            service: srv,
+                            tagId: tagId || undefined,
+                            tagName: tagName || undefined,
+                            categoryId: categoryId || undefined,
+                            categoryName: categoryName || undefined,
+                            standardRate,
+                            rateStatus,
+                            negotiationId:
+                              agreedNegotiation?.status === 'accepted' &&
+                              String(agreedNegotiation?.service?._id || agreedNegotiation?.service) === String(srv._id)
+                                ? agreedNegotiation._id
+                                : undefined,
+                            negotiatedPrice:
+                              agreedNegotiation?.status === 'accepted' &&
+                              String(agreedNegotiation?.service?._id || agreedNegotiation?.service) === String(srv._id)
+                                ? agreedNegotiation.finalAgreedPrice
+                                : undefined
+                          })
+                        }
+                      />
+                    </View>
                   </View>
                 );
               })}
@@ -425,13 +452,30 @@ export default function ProviderDetailScreen({ route, navigation }) {
               categoryId: categoryId || undefined,
               categoryName: categoryName || undefined,
               standardRate,
-              rateStatus
+              rateStatus,
+              negotiationId: agreedNegotiation?.status === 'accepted' ? agreedNegotiation._id : undefined,
+              negotiatedPrice: agreedNegotiation?.status === 'accepted' ? agreedNegotiation.finalAgreedPrice : undefined
             });
           }}
           style={styles.actionBtn}
           textStyle={styles.actionBtnText}
         />
       </View>
+
+      <PriceNegotiationModal
+        visible={negotiationModalVisible}
+        onClose={() => setNegotiationModalVisible(false)}
+        service={negotiationTargetService}
+        provider={provider}
+        listedPrice={Number(negotiationTargetService?.basePrice || negotiationTargetService?.price || 0)}
+        existingNegotiation={
+          agreedNegotiation &&
+          String(agreedNegotiation?.service?._id || agreedNegotiation?.service) === String(negotiationTargetService?._id)
+            ? agreedNegotiation
+            : null
+        }
+        onNegotiationUpdated={(neg) => setAgreedNegotiation(neg)}
+      />
     </View>
   );
 }

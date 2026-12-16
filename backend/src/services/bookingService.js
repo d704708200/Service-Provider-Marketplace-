@@ -514,8 +514,49 @@ const createBooking = async (userId, bookingData) => {
         .map((p) => p._id);
     }
 
-    // 5. Pricing is derived from the same provider tag or service configuration shown to the customer.
-    const { amount: basePrice } = getTrustedBookingPricing(service, provider, resolvedTag);
+    // 5. Pricing is derived from the same provider tag or service configuration shown to the customer,
+    // or from a finalized PriceNegotiation when bookingData.negotiationId is supplied.
+    let { amount: basePrice } = getTrustedBookingPricing(service, provider, resolvedTag);
+    let originalListedPrice = basePrice;
+    let agreedNegotiation = null;
+
+    if (bookingData.negotiationId) {
+      const PriceNegotiation = require('../models/PriceNegotiation');
+      agreedNegotiation = await PriceNegotiation.findById(bookingData.negotiationId);
+      if (!agreedNegotiation) {
+        const err = new Error('Referenced price negotiation not found');
+        err.statusCode = 404;
+        throw err;
+      }
+      if (agreedNegotiation.customer.toString() !== customer._id.toString()) {
+        const err = new Error('Access denied: Negotiation does not belong to this customer');
+        err.statusCode = 403;
+        throw err;
+      }
+      if (agreedNegotiation.status !== 'accepted' || !agreedNegotiation.finalAgreedPrice) {
+        const err = new Error('Cannot create booking with a negotiation that has not been finalized');
+        err.statusCode = 409;
+        throw err;
+      }
+      if (agreedNegotiation.booking) {
+        const err = new Error('This price negotiation is already linked to an existing booking');
+        err.statusCode = 409;
+        throw err;
+      }
+      if (assignedProvider && agreedNegotiation.provider.toString() !== assignedProvider.toString()) {
+        const err = new Error('Negotiation provider does not match selected booking provider');
+        err.statusCode = 409;
+        throw err;
+      }
+      if (agreedNegotiation.service.toString() !== service._id.toString()) {
+        const err = new Error('Negotiation service does not match selected booking service');
+        err.statusCode = 409;
+        throw err;
+      }
+      originalListedPrice = agreedNegotiation.originalListedPrice;
+      basePrice = agreedNegotiation.finalAgreedPrice;
+    }
+
     const tax = 0;
     const discount = 0;
     const totalAmount = basePrice + tax - discount;
@@ -595,7 +636,11 @@ const createBooking = async (userId, bookingData) => {
         discount,
         totalAmount
       },
-      originalServicePrice: basePrice,
+      originalServicePrice: originalListedPrice,
+      negotiation: agreedNegotiation ? agreedNegotiation._id : null,
+      negotiatedPrice: agreedNegotiation ? basePrice : null,
+      isNegotiated: Boolean(agreedNegotiation),
+      negotiationStatus: agreedNegotiation ? 'agreed' : 'none',
       commissionableAmount: basePrice,
       platformCommissionRate: activeServiceRate,
       serviceCommissionRate: activeServiceRate,
@@ -611,7 +656,11 @@ const createBooking = async (userId, bookingData) => {
       },
       providerNetEarning: initialProviderNet,
       accounting: {
-        originalServicePrice: basePrice,
+        originalServicePrice: originalListedPrice,
+      negotiation: agreedNegotiation ? agreedNegotiation._id : null,
+      negotiatedPrice: agreedNegotiation ? basePrice : null,
+      isNegotiated: Boolean(agreedNegotiation),
+      negotiationStatus: agreedNegotiation ? 'agreed' : 'none',
         additionalPartsAmount: 0,
         partsDescription: '',
         customerApprovedPartsAmount: 0,
@@ -640,6 +689,14 @@ const createBooking = async (userId, bookingData) => {
       candidateProviders,
       notes: effectiveNotes
     });
+
+    // Link pre-booking negotiation atomically so it cannot be reused for duplicate bookings
+    if (agreedNegotiation) {
+      const PriceNegotiation = require('../models/PriceNegotiation');
+      await PriceNegotiation.findByIdAndUpdate(agreedNegotiation._id, {
+        $set: { booking: newBooking._id }
+      });
+    }
 
     // Concurrency safety net: verify no simultaneous overlapping booking was persisted
     if (assignedProvider && (bookingMode || 'scheduled') === 'scheduled' && scheduledDate && scheduledTimeSlot) {
@@ -1986,6 +2043,12 @@ const createPaymentOrder = async (userId, bookingId) => {
     throw err;
   }
 
+  if (booking.negotiationStatus === 'pending') {
+    const err = new Error('Cannot initiate payment while a price negotiation is pending. Please finalize the agreed price first.');
+    err.statusCode = 409;
+    throw err;
+  }
+
   await validateBookingLocationBeforePayment(booking);
 
   const totalAmount = booking.pricing?.totalAmount || booking.service?.price;
@@ -2077,6 +2140,12 @@ const retryBookingPayment = async (userId, bookingId) => {
   if (booking.paymentStatus === 'paid' || booking.paymentStatus === 'refunded') {
     const err = new Error(`This booking payment is already ${booking.paymentStatus}`);
     err.statusCode = 400;
+    throw err;
+  }
+
+  if (booking.negotiationStatus === 'pending') {
+    const err = new Error('Cannot retry payment while a price negotiation is pending. Please finalize the agreed price first.');
+    err.statusCode = 409;
     throw err;
   }
 

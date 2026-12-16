@@ -238,6 +238,26 @@ const bookingSchema = new mongoose.Schema(
     },
     // Top-level fields for direct access and backward compatibility
     originalServicePrice: { type: Number, default: null },
+    negotiation: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'PriceNegotiation',
+      default: null,
+      index: true
+    },
+    negotiatedPrice: {
+      type: Number,
+      min: 0,
+      default: null
+    },
+    isNegotiated: {
+      type: Boolean,
+      default: false
+    },
+    negotiationStatus: {
+      type: String,
+      enum: ['none', 'pending', 'agreed', 'rejected', 'withdrawn', 'expired'],
+      default: 'none'
+    },
     additionalPartsAmount: { type: Number, default: 0 },
     partsDescription: { type: String, default: '' },
     customerApprovedPartsAmount: { type: Number, default: 0 },

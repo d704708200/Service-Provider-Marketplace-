@@ -433,4 +433,23 @@ export const providerServiceAreaRadiusApi = {
   }
 };
 
+export const negotiationApi = {
+  getMyNegotiations: async (params = {}) => {
+    const response = await api.get('/negotiations/provider', { params });
+    return response.data;
+  },
+  getById: async (id) => {
+    const response = await api.get(`/negotiations/${id}`);
+    return response.data;
+  },
+  respond: async (id, payload) => {
+    const response = await api.post(`/negotiations/${id}/provider-respond`, payload);
+    return response.data;
+  },
+  togglePreference: async (acceptsNegotiation) => {
+    const response = await api.patch('/negotiations/provider/preference', { acceptsNegotiation });
+    return response.data;
+  }
+};
+
 export default api;

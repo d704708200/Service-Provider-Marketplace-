@@ -20,7 +20,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useNotifications } from '../../context/NotificationContext';
 import { useRequests } from '../../context/RequestContext';
-import { bookingApi, providerApi, walletApi } from '../../services/api';
+import { bookingApi, providerApi, walletApi, negotiationApi } from '../../services/api';
 import { getApiBaseUrl } from '../../config/env';
 import { Card, Badge, Button } from '../../components/common';
 import { spacing, typography, borderRadius } from '../../theme';
@@ -46,6 +46,7 @@ export default function DashboardScreen({ navigation }) {
   const [imageError, setImageError] = useState(false);
   const [cacheBuster, setCacheBuster] = useState(Date.now());
   const [walletSummary, setWalletSummary] = useState(null);
+  const [pendingNegotiationsCount, setPendingNegotiationsCount] = useState(0);
 
   // Helper to format avatar URL with full backend base URL for relative paths
   const getFullAvatarUrl = useCallback((avatarPath) => {
@@ -132,15 +133,18 @@ export default function DashboardScreen({ navigation }) {
 
   const fetchDashboardData = useCallback(async () => {
     try {
-      const [profileRes, pendingRes, acceptedRes, inProgressRes, completedRes, notifsRes, walletRes] = await Promise.all([
+      const [profileRes, pendingRes, acceptedRes, inProgressRes, completedRes, notifsRes, walletRes, negRes] = await Promise.all([
         providerApi.getProfile().catch(() => ({ data: null })),
         bookingApi.getPendingRequests().catch(() => ({ data: [] })),
         bookingApi.getHistory({ status: 'accepted' }).catch(() => ({ data: [] })),
         bookingApi.getHistory({ status: 'in_progress' }).catch(() => ({ data: [] })),
         bookingApi.getHistory({ status: 'completed' }).catch(() => ({ data: [] })),
         bookingApi.getNotifications({ unreadOnly: 'true' }).catch(() => ({ data: [], unreadCount: 0 })),
-        walletApi.getSummary().catch(() => ({ data: null }))
+        walletApi.getSummary().catch(() => ({ data: null })),
+        negotiationApi.getMyNegotiations({ status: 'pending_provider' }).catch(() => ({ data: { pendingCount: 0 } }))
       ]);
+
+      setPendingNegotiationsCount(Number(negRes?.data?.pendingCount || 0));
 
       if (walletRes?.data) {
         setWalletSummary(walletRes.data);
@@ -492,6 +496,20 @@ export default function DashboardScreen({ navigation }) {
               </View>
               <Text style={styles.quickActionTitle}>Schedule</Text>
               <Text style={styles.quickActionSub}>Working hours</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.quickActionCard}
+              onPress={() => navigation.navigate('Negotiations')}
+              activeOpacity={0.7}
+            >
+              <View style={styles.quickIconCircle}>
+                <Ionicons name="pricetags-outline" size={20} color={isDark ? '#A78BFA' : colors.primary} />
+              </View>
+              <Text style={styles.quickActionTitle}>
+                Negotiations{pendingNegotiationsCount > 0 ? ` (${pendingNegotiationsCount})` : ''}
+              </Text>
+              <Text style={styles.quickActionSub}>Price offers</Text>
             </TouchableOpacity>
           </View>
         </View>

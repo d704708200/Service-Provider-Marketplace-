@@ -675,5 +675,32 @@ export const refundApi = {
   }
 };
 
+export const negotiationApi = {
+  listAll: async (params = {}) => {
+    const response = await api.get('/negotiations/admin/all', { params });
+    return response.data;
+  },
+  getConfig: async () => {
+    const response = await api.get('/negotiations/config');
+    return response.data;
+  },
+  updateConfig: async (payload) => {
+    const response = await api.put('/negotiations/admin/config', payload);
+    return response.data;
+  },
+  adjustPrice: async (id, payload) => {
+    const response = await api.patch(`/negotiations/admin/${id}/adjust`, payload);
+    return response.data;
+  },
+  toggleCategory: async (categoryId, payload) => {
+    const response = await api.patch(`/negotiations/admin/category/${categoryId}/toggle`, payload);
+    return response.data;
+  },
+  toggleService: async (serviceId, payload) => {
+    const response = await api.patch(`/negotiations/admin/service/${serviceId}/toggle`, payload);
+    return response.data;
+  }
+};
+
 export default api;
 

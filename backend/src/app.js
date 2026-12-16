@@ -26,6 +26,7 @@ const commissionRoutes = require('./routes/commissionRoutes');
 const cityAnalyticsRoutes = require('./routes/cityAnalyticsRoutes');
 const webhookRoutes = require('./routes/webhookRoutes');
 const { customerRefundRouter, adminRefundRouter } = require('./routes/refundRoutes');
+const negotiationRoutes = require('./routes/negotiationRoutes');
 const { initializeFirebase, isFirebaseConfigured, getFirebaseProjectId } = require('./config/firebase');
 const emailService = require('./services/emailService');
 const {
@@ -186,6 +187,7 @@ app.use('/api/admin/commissions', commissionRoutes);
 app.use('/api/admin/analytics', cityAnalyticsRoutes);
 app.use('/api/refunds', customerRefundRouter);
 app.use('/api/admin/refunds', adminRefundRouter);
+app.use('/api/negotiations', negotiationRoutes);
 
 // 404 Handler
 app.use(notFoundHandler);

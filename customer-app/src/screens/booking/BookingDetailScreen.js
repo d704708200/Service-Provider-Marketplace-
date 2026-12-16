@@ -20,6 +20,7 @@ import { bookingApi, reviewApi, refundApi } from '../../services/api';
 import { openRazorpayCheckout } from '../../services/razorpayService';
 import { Header, Card, Badge, Button, LoadingScreen, ErrorView } from '../../components/common';
 import ApplyRefundModal from '../../components/booking/ApplyRefundModal';
+import PriceNegotiationModal from '../../components/booking/PriceNegotiationModal';
 import { callPhoneNumber } from '../../utils/phoneUtils';
 import { getWarrantyContactStatus } from '../../utils/warrantyUtils';
 import { spacing, typography, borderRadius } from '../../theme';
@@ -141,6 +142,7 @@ export default function BookingDetailScreen({ route, navigation }) {
 
   // Refund application states
   const [showRefundModal, setShowRefundModal] = useState(false);
+  const [negotiationModalVisible, setNegotiationModalVisible] = useState(false);
   const [refundSubmitting, setRefundSubmitting] = useState(false);
   const [refundError, setRefundError] = useState(null);
 
@@ -1209,6 +1211,23 @@ export default function BookingDetailScreen({ route, navigation }) {
                   onPress={handleCancelBooking}
                 />
               )}
+
+              {['pending', 'accepted'].includes(booking.status) &&
+                booking.paymentStatus !== 'paid' &&
+                booking.provider &&
+                (booking.service?.allowNegotiation || booking.category?.allowNegotiation) && (
+                  <Button
+                    title={
+                      booking.negotiationStatus === 'agreed'
+                        ? `Negotiated Price: ₹${booking.negotiatedPrice}`
+                        : booking.negotiationStatus === 'pending'
+                        ? 'View Active Negotiation'
+                        : 'Negotiate Price'
+                    }
+                    variant="outline"
+                    onPress={() => setNegotiationModalVisible(true)}
+                  />
+                )}
             </View>
           );
         })()}
@@ -1381,6 +1400,17 @@ export default function BookingDetailScreen({ route, navigation }) {
         errorMessage={refundError}
         onClose={() => setShowRefundModal(false)}
         onSubmitRefund={handleSubmitRefund}
+      />
+
+      <PriceNegotiationModal
+        visible={negotiationModalVisible}
+        onClose={() => setNegotiationModalVisible(false)}
+        service={booking.service}
+        provider={booking.provider}
+        bookingId={booking._id}
+        listedPrice={Number(booking.originalServicePrice || booking.pricing?.basePrice || booking.service?.price || 0)}
+        existingNegotiation={booking.negotiation ? { _id: booking.negotiation._id || booking.negotiation } : null}
+        onNegotiationUpdated={() => fetchDetail()}
       />
     </View>
   );

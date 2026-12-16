@@ -45,6 +45,15 @@ const serviceSchema = new mongoose.Schema(
     isActive: {
       type: Boolean,
       default: true
+    },
+    allowNegotiation: {
+      type: Boolean,
+      default: false
+    },
+    minNegotiationPrice: {
+      type: Number,
+      min: 0,
+      default: null
     }
   },
   {

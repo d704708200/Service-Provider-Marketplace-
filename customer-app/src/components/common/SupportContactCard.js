@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -10,14 +10,13 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
-import { SUPPORT_CONFIG } from '../../constants/support';
-import { callPhoneNumber } from '../../utils/phoneUtils';
+import { SUPPORT_CONFIG, SUPPORT_PHONE } from '../../constants/support';
 import { spacing, borderRadius } from '../../theme';
 import Button from './Button';
 
 /**
  * Professional Support Contact Card for MENDROO
- * Displays official support number +91 89277 21577 with one-tap dialing and selectable text.
+ * Displays official support number 89277 21577 with one-tap dialing and selectable text.
  */
 export default function SupportContactCard({
   style,
@@ -30,12 +29,35 @@ export default function SupportContactCard({
 }) {
   const { colors, isDark } = useTheme();
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+  const [isCalling, setIsCalling] = useState(false);
+  const isCallingRef = useRef(false);
 
-  const handleCall = async () => {
-    if (typeof onPressCall === 'function') {
-      return onPressCall();
+  const handleCallSupport = async () => {
+    if (isCallingRef.current) return;
+    isCallingRef.current = true;
+    setIsCalling(true);
+
+    try {
+      if (typeof onPressCall === 'function') {
+        await onPressCall();
+        return;
+      }
+
+      const phoneUrl = `tel:${SUPPORT_PHONE}`;
+      const supported = await Linking.canOpenURL(phoneUrl);
+
+      if (!supported) {
+        Alert.alert('Unable to Call', 'No phone dialer is available on this device.');
+        return;
+      }
+
+      await Linking.openURL(phoneUrl);
+    } catch (error) {
+      Alert.alert('Call Failed', 'Unable to open the phone dialer. Please try again.');
+    } finally {
+      isCallingRef.current = false;
+      setIsCalling(false);
     }
-    await callPhoneNumber(displayNumber, title);
   };
 
   const handleEmail = async () => {
@@ -99,7 +121,8 @@ export default function SupportContactCard({
       <View style={styles.actionContainer}>
         <Button
           title={SUPPORT_CONFIG.CALL_BUTTON_LABEL}
-          onPress={handleCall}
+          onPress={handleCallSupport}
+          disabled={isCalling}
           leftIcon={<Ionicons name="call" size={18} color="#FFFFFF" style={{ marginRight: 6 }} />}
           style={styles.callButton}
           variant="primary"

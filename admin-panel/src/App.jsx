@@ -26,6 +26,7 @@ import ReportsPage from './pages/reports/ReportsPage';
 import SettingsPage from './pages/settings/SettingsPage';
 import WalletsPage from './pages/wallets/WalletsPage';
 import RefundsPage from './pages/refunds/RefundsPage';
+import NegotiationsPage from './pages/negotiations/NegotiationsPage';
 import NotFound from './pages/NotFound';
 
 function App() {
@@ -60,6 +61,7 @@ function App() {
               <Route path="/reports" element={<ReportsPage />} />
               <Route path="/wallets" element={<WalletsPage />} />
               <Route path="/refunds" element={<RefundsPage />} />
+              <Route path="/negotiations" element={<NegotiationsPage />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="*" element={<NotFound />} />
             </Route>

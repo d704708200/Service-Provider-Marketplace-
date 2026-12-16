@@ -710,22 +710,6 @@ export default function ProfileScreen({ navigation }) {
           </TouchableOpacity>
         </Card>
 
-        {/* Application Information */}
-        <Card style={styles.card}>
-          <Text style={styles.sectionTitle}>Application Information</Text>
-          <View style={styles.row}>
-            <Text style={styles.label}>Portal Version</Text>
-            <Text style={styles.val}>1.0.0 (Phase 11)</Text>
-          </View>
-          <View style={styles.divider} />
-          <View style={[styles.row, { alignItems: 'flex-start' }]}>
-            <Text style={[styles.label, { flexShrink: 0, marginRight: spacing.sm, marginTop: 2 }]}>API Endpoint</Text>
-            <Text style={[styles.val, styles.apiVal]} selectable>
-              {API_CONFIG.BASE_URL}
-            </Text>
-          </View>
-        </Card>
-
         <Button
           title={loggingOut ? "Signing Out..." : "Sign Out"}
           onPress={handleLogout}

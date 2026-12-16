@@ -672,22 +672,6 @@ export default function ProfileScreen({ navigation }) {
           </TouchableOpacity>
         </Card>
 
-        {/* Application Information */}
-        <Card style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>Application Information</Text>
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Marketplace Version</Text>
-            <Text style={styles.detailValue}>1.0.0 (Phase 11)</Text>
-          </View>
-          <View style={styles.divider} />
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>API Endpoint</Text>
-            <Text style={styles.detailValue} numberOfLines={1}>
-              {process.env.EXPO_PUBLIC_API_URL || 'https://service-provider-marketplace.onrender.com/api'}
-            </Text>
-          </View>
-        </Card>
-
         {/* Sign Out Button */}
         <Button
           title={loggingOut ? 'Signing Out...' : 'Sign Out'}

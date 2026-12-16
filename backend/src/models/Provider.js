@@ -343,6 +343,10 @@ const providerSchema = new mongoose.Schema(
       type: Boolean,
       default: true
     },
+    acceptsNegotiation: {
+      type: Boolean,
+      default: true
+    },
     rating: {
       average: {
         type: Number,

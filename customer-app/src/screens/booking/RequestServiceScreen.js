@@ -18,6 +18,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { bookingApi, customerApi, serviceApi, providerApi, locationApi } from '../../services/api';
 import { openRazorpayCheckout } from '../../services/razorpayService';
 import { Header, Card, Input, Button, Badge, SelectLocationModal } from '../../components/common';
+import PriceNegotiationModal from '../../components/booking/PriceNegotiationModal';
 import { spacing, typography, borderRadius } from '../../theme';
 import { PRICING_LABELS } from '../../constants';
 
@@ -109,6 +110,12 @@ export default function RequestServiceScreen({ route, navigation }) {
 
   // Booking mode: 'scheduled' | 'instant'
   const [bookingMode, setBookingMode] = useState('scheduled');
+  const [negotiationModalVisible, setNegotiationModalVisible] = useState(false);
+  const [activeNegotiation, setActiveNegotiation] = useState(
+    route.params?.negotiationId
+      ? { _id: route.params.negotiationId, finalAgreedPrice: route.params?.negotiatedPrice, status: 'accepted' }
+      : null
+  );
 
   // Saved Addresses State
   const [savedAddresses, setSavedAddresses] = useState([]);
@@ -574,6 +581,7 @@ export default function RequestServiceScreen({ route, navigation }) {
         subcategoryId: route.params?.subcategoryId || undefined,
         bookingMode,
         paymentMethod,
+        negotiationId: activeNegotiation?.status === 'accepted' ? activeNegotiation._id : undefined,
         address: {
           street: street.trim(),
           city: city.trim(),
@@ -1538,6 +1546,40 @@ export default function RequestServiceScreen({ route, navigation }) {
         </Card>
 
         {/* Payment Method Selector Card */}
+        {(currentService?.allowNegotiation || currentService?.category?.allowNegotiation) &&
+          currentProvider &&
+          currentProvider?.acceptsNegotiation !== false && (
+            <Card style={styles.formCard}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <View style={{ flex: 1, marginRight: 10 }}>
+                  <Text style={styles.sectionTitle}>Price Bargaining</Text>
+                  <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
+                    {activeNegotiation?.status === 'accepted'
+                      ? `Agreed Final Price: ₹${activeNegotiation.finalAgreedPrice}`
+                      : activeNegotiation
+                      ? `Negotiation Status: ${activeNegotiation.status.replace(/_/g, ' ')}`
+                      : `Listed Price: ₹${currentService?.basePrice || currentService?.price || 0} • Make an offer`}
+                  </Text>
+                </View>
+                <Button
+                  title={activeNegotiation ? 'View Offer' : 'Negotiate Price'}
+                  size="sm"
+                  variant={activeNegotiation?.status === 'accepted' ? 'primary' : 'outline'}
+                  onPress={() => setNegotiationModalVisible(true)}
+                />
+              </View>
+            </Card>
+          )}
+
+        <PriceNegotiationModal
+          visible={negotiationModalVisible}
+          onClose={() => setNegotiationModalVisible(false)}
+          service={currentService}
+          provider={currentProvider}
+          listedPrice={Number(currentService?.basePrice || currentService?.price || 0)}
+          existingNegotiation={activeNegotiation}
+          onNegotiationUpdated={(neg) => setActiveNegotiation(neg)}
+        />
         <Card style={styles.formCard}>
           <Text style={styles.sectionTitle}>Choose Payment Method</Text>
 

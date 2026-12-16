@@ -645,26 +645,28 @@ export default function BookingDetailScreen({ route, navigation }) {
         {/* Service Team Size Card */}
         <Card style={styles.card}>
           <View style={styles.partsHeaderRow}>
-            <View>
+            <View style={{ flex: 1, minWidth: 0, marginRight: 8 }}>
               <Text style={styles.sectionTitle}>Service Team Size</Text>
               <Text style={styles.sectionSubtitle}>
                 Specify people attending to perform service
               </Text>
             </View>
-            <Badge
-              label={booking.serviceTeam?.isConfirmed ? 'CONFIRMED' : 'NOT CONFIRMED'}
-              variant={booking.serviceTeam?.isConfirmed ? 'success' : 'warning'}
-              size="sm"
-            />
+            <View style={{ flexShrink: 0 }}>
+              <Badge
+                label={booking.serviceTeam?.isConfirmed ? 'CONFIRMED' : 'NOT CONFIRMED'}
+                variant={booking.serviceTeam?.isConfirmed ? 'success' : 'warning'}
+                size="sm"
+              />
+            </View>
           </View>
 
           <View style={{ marginTop: 12 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#1A162B', padding: 12, borderRadius: 8, borderWidth: 1, borderColor: '#2D2845' }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: '#2E1065', alignItems: 'center', justifyContent: 'center' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, backgroundColor: '#1A162B', padding: 12, borderRadius: 8, borderWidth: 1, borderColor: '#2D2845' }}>
+              <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <View style={{ width: 36, height: 36, flexShrink: 0, borderRadius: 18, backgroundColor: '#2E1065', alignItems: 'center', justifyContent: 'center' }}>
                   <Ionicons name="people" size={18} color="#A78BFA" />
                 </View>
-                <View>
+                <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={{ color: '#FFFFFF', fontSize: 15, fontWeight: '700' }}>
                     {booking.serviceTeam?.isConfirmed && booking.serviceTeam?.totalCount
                       ? booking.serviceTeam.totalCount === 1
@@ -681,9 +683,10 @@ export default function BookingDetailScreen({ route, navigation }) {
                 <TouchableOpacity
                   onPress={openTeamModal}
                   style={{
+                    flexShrink: 0,
                     backgroundColor: '#7C3AED',
                     paddingHorizontal: 12,
-                    paddingVertical: 7,
+                    paddingVertical: 8,
                     borderRadius: 6
                   }}
                   activeOpacity={0.8}

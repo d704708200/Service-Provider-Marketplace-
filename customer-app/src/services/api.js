@@ -423,5 +423,28 @@ export const locationApi = {
   }
 };
 
+export const negotiationApi = {
+  getConfig: async () => {
+    const response = await api.get('/negotiations/config');
+    return response.data;
+  },
+  createOffer: async (payload) => {
+    const response = await api.post('/negotiations/offer', payload);
+    return response.data;
+  },
+  getMyNegotiations: async (params = {}) => {
+    const response = await api.get('/negotiations/customer', { params });
+    return response.data;
+  },
+  getById: async (id) => {
+    const response = await api.get(`/negotiations/${id}`);
+    return response.data;
+  },
+  respond: async (id, payload) => {
+    const response = await api.post(`/negotiations/${id}/customer-respond`, payload);
+    return response.data;
+  }
+};
+
 export default api;
 
