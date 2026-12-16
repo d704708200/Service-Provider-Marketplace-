@@ -23,6 +23,7 @@ import ApplyRefundModal from '../../components/booking/ApplyRefundModal';
 import PriceNegotiationModal from '../../components/booking/PriceNegotiationModal';
 import { callPhoneNumber } from '../../utils/phoneUtils';
 import { getWarrantyContactStatus } from '../../utils/warrantyUtils';
+import { getCustomerBookingStatusMeta } from '../../utils/bookingStatus';
 import { spacing, typography, borderRadius } from '../../theme';
 
 // Formatters
@@ -90,23 +91,8 @@ const getPaymentStatusBadge = (status) => {
   }
 };
 
-const getBookingStatusBadge = (status) => {
-  const s = String(status || '').toLowerCase();
-  switch (s) {
-    case 'confirmed':
-    case 'completed':
-      return { label: s.toUpperCase(), variant: 'success' };
-    case 'in_progress':
-      return { label: 'IN PROGRESS', variant: 'secondary' };
-    case 'accepted':
-      return { label: 'ACCEPTED', variant: 'primary' };
-    case 'cancelled':
-    case 'rejected':
-      return { label: s.toUpperCase(), variant: 'danger' };
-    case 'pending':
-    default:
-      return { label: (s || 'PENDING').toUpperCase(), variant: 'warning' };
-  }
+const getBookingStatusBadge = (bookingOrStatus) => {
+  return getCustomerBookingStatusMeta(bookingOrStatus);
 };
 
 export default function BookingDetailScreen({ route, navigation }) {
@@ -456,7 +442,7 @@ export default function BookingDetailScreen({ route, navigation }) {
     );
   }
 
-  const statusBadge = getBookingStatusBadge(booking.status);
+  const statusBadge = getBookingStatusBadge(booking);
   const paymentBadge = getPaymentStatusBadge(booking.paymentStatus);
   const paymentMethodInfo = getPaymentMethodDisplay(booking.paymentMethod);
   const provider = booking.provider;

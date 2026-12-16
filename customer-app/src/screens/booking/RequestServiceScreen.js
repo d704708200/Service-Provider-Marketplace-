@@ -19,6 +19,7 @@ import { bookingApi, customerApi, serviceApi, providerApi, locationApi } from '.
 import { openRazorpayCheckout } from '../../services/razorpayService';
 import { Header, Card, Input, Button, Badge, SelectLocationModal } from '../../components/common';
 import PriceNegotiationModal from '../../components/booking/PriceNegotiationModal';
+import { getCustomerBookingStatusMeta } from '../../utils/bookingStatus';
 import { spacing, typography, borderRadius } from '../../theme';
 import { PRICING_LABELS } from '../../constants';
 
@@ -74,23 +75,8 @@ const getPaymentStatusBadge = (status) => {
   }
 };
 
-const getBookingStatusBadge = (status) => {
-  const s = String(status || '').toLowerCase();
-  switch (s) {
-    case 'confirmed':
-    case 'completed':
-      return { label: s.toUpperCase(), variant: 'success' };
-    case 'in_progress':
-      return { label: 'IN PROGRESS', variant: 'secondary' };
-    case 'accepted':
-      return { label: 'ACCEPTED', variant: 'primary' };
-    case 'cancelled':
-    case 'rejected':
-      return { label: s.toUpperCase(), variant: 'danger' };
-    case 'pending':
-    default:
-      return { label: (s || 'PENDING').toUpperCase(), variant: 'warning' };
-  }
+const getBookingStatusBadge = (bookingOrStatus) => {
+  return getCustomerBookingStatusMeta(bookingOrStatus);
 };
 
 export default function RequestServiceScreen({ route, navigation }) {
@@ -738,7 +724,7 @@ export default function RequestServiceScreen({ route, navigation }) {
     const isInstant = confirmedBooking.bookingMode === 'instant';
     const totalAmount = Number(confirmedBooking.pricing?.totalAmount ?? effectiveTotal ?? 0);
     const paymentStatusBadge = getPaymentStatusBadge(confirmedBooking.paymentStatus);
-    const bookingStatusBadge = getBookingStatusBadge(confirmedBooking.status);
+    const bookingStatusBadge = getBookingStatusBadge(confirmedBooking);
     const paymentMethodInfo = getPaymentMethodDisplay(confirmedBooking.paymentMethod || paymentMethod);
     const formattedAddress = formatAddress(confirmedBooking.address || { street, city, state, zipCode: postalCode });
     const formattedDate = formatScheduledDate(confirmedBooking.scheduledDate || selectedDate);

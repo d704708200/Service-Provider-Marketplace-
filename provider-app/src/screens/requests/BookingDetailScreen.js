@@ -17,6 +17,7 @@ import { bookingApi } from '../../services/api';
 import { useRequests } from '../../context/RequestContext';
 import { Header, Card, Badge, Button, LoadingScreen, ErrorView } from '../../components/common';
 import CancelBookingModal from '../../components/booking/CancelBookingModal';
+import { getProviderBookingStatusMeta } from '../../utils/bookingStatus';
 import { spacing, typography, borderRadius, shadows } from '../../theme';
 
 export default function BookingDetailScreen({ route, navigation }) {
@@ -584,25 +585,22 @@ export default function BookingDetailScreen({ route, navigation }) {
         {/* Status Card */}
         <Card style={styles.card}>
           <View style={styles.statusHeaderRow}>
-            <View>
+            <View style={{ flex: 1, minWidth: 0, marginRight: 8 }}>
               <Text style={styles.serviceName}>{booking.service?.name}</Text>
               <Text style={styles.reference}>{booking.bookingReference}</Text>
             </View>
-            <Badge
-              label={booking.status.toUpperCase()}
-              variant={
-                booking.status === 'completed'
-                  ? 'success'
-                  : booking.status === 'in_progress'
-                  ? 'primary'
-                  : booking.status === 'accepted'
-                  ? 'secondary'
-                  : booking.status === 'cancelled'
-                  ? 'danger'
-                  : 'warning'
-              }
-              size="md"
-            />
+            {(() => {
+              const statusMeta = getProviderBookingStatusMeta(booking);
+              return (
+                <View style={{ flexShrink: 0 }}>
+                  <Badge
+                    label={statusMeta.label}
+                    variant={statusMeta.variant}
+                    size="md"
+                  />
+                </View>
+              );
+            })()}
           </View>
 
           <View style={styles.divider} />

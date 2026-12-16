@@ -16,6 +16,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { bookingApi } from '../../services/api';
 import { Header, Card, Badge, LoadingScreen, ErrorView, EmptyState } from '../../components/common';
 import CancelBookingModal from '../../components/booking/CancelBookingModal';
+import { getProviderBookingStatusMeta } from '../../utils/bookingStatus';
 import { spacing, typography, borderRadius } from '../../theme';
 
 const STATUS_FILTERS = [
@@ -88,23 +89,12 @@ export default function HistoryScreen({ navigation }) {
     fetchHistory();
   };
 
-  const getStatusBadge = (status) => {
-    switch (status) {
-      case 'accepted':
-        return { label: 'ACCEPTED', variant: 'secondary' };
-      case 'in_progress':
-        return { label: 'IN PROGRESS', variant: 'primary' };
-      case 'completed':
-        return { label: 'COMPLETED', variant: 'success' };
-      case 'cancelled':
-        return { label: 'CANCELLED', variant: 'danger' };
-      default:
-        return { label: status.toUpperCase(), variant: 'slate' };
-    }
+  const getStatusBadge = (bookingOrStatus) => {
+    return getProviderBookingStatusMeta(bookingOrStatus);
   };
 
   const renderBookingCard = ({ item }) => {
-    const badge = getStatusBadge(item.status);
+    const badge = getStatusBadge(item);
     const scheduleText =
       item.bookingMode === 'instant'
         ? 'ASAP (Instant)'
@@ -122,7 +112,9 @@ export default function HistoryScreen({ navigation }) {
             <Text style={styles.reference}>{item.bookingReference}</Text>
             <Text style={styles.serviceName}>{item.service?.name || 'Service'}</Text>
           </View>
-          <Badge label={badge.label} variant={badge.variant} size="sm" />
+          <View style={{ flexShrink: 0 }}>
+            <Badge label={badge.label} variant={badge.variant} size="sm" />
+          </View>
         </View>
 
         <View style={styles.row}>
@@ -306,12 +298,14 @@ const createStyles = (colors, isDark) => StyleSheet.create({
   cardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'flex-start',
+    alignItems: 'center',
+    gap: 8,
     marginBottom: spacing.xs
   },
   titleCol: {
     flex: 1,
-    marginRight: spacing.sm
+    minWidth: 0,
+    marginRight: spacing.xs
   },
   reference: {
     fontSize: 11,

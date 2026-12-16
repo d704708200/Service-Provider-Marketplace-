@@ -20,6 +20,7 @@ import { bookingApi, reviewApi } from '../../services/api';
 import { openRazorpayCheckout } from '../../services/razorpayService';
 import { callPhoneNumber } from '../../utils/phoneUtils';
 import { getWarrantyContactStatus } from '../../utils/warrantyUtils';
+import { getCustomerBookingStatusMeta } from '../../utils/bookingStatus';
 
 const TABS = [
   { id: 'pending', label: 'Pending' },
@@ -371,50 +372,54 @@ export default function BookingHistoryScreen({ navigation }) {
       <View style={styles.bookingCard}>
         {/* Top Header Badge & Ref */}
         <View style={styles.cardHeaderRow}>
-          <View
-            style={[
-              styles.statusBadgeYellow,
-              item.status === 'completed'
-                ? styles.statusBadgeGreen
-                : item.status === 'in_progress'
-                ? styles.statusBadgeBlue
-                : item.status === 'cancelled'
-                ? styles.statusBadgeRed
-                : null
-            ]}
-          >
-            <View
-              style={[
-                styles.statusYellowDot,
-                item.status === 'completed'
-                  ? styles.statusGreenDot
-                  : item.status === 'in_progress'
-                  ? styles.statusBlueDot
-                  : item.status === 'cancelled'
-                  ? styles.statusRedDot
-                  : null
-              ]}
-            />
-            <Text
-              style={[
-                styles.statusYellowText,
-                item.status === 'completed'
-                  ? styles.statusGreenText
-                  : item.status === 'in_progress'
-                  ? styles.statusBlueText
-                  : item.status === 'cancelled'
-                  ? styles.statusRedText
-                  : null
-              ]}
-            >
-              {item.status === 'pending'
-                ? 'Awaiting response'
-                : item.status === 'in_progress'
-                ? 'In Progress'
-                : item.status.toUpperCase()}
-            </Text>
-          </View>
-          <Text style={styles.refText}>{reference}</Text>
+          {(() => {
+            const statusMeta = getCustomerBookingStatusMeta(item);
+            return (
+              <View
+                style={[
+                  styles.statusBadgeYellow,
+                  statusMeta.tone === 'green'
+                    ? styles.statusBadgeGreen
+                    : statusMeta.tone === 'blue'
+                    ? styles.statusBadgeBlue
+                    : statusMeta.tone === 'red'
+                    ? styles.statusBadgeRed
+                    : null
+                ]}
+              >
+                <View
+                  style={[
+                    styles.statusYellowDot,
+                    statusMeta.tone === 'green'
+                      ? styles.statusGreenDot
+                      : statusMeta.tone === 'blue'
+                      ? styles.statusBlueDot
+                      : statusMeta.tone === 'red'
+                      ? styles.statusRedDot
+                      : null
+                  ]}
+                />
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    styles.statusYellowText,
+                    statusMeta.tone === 'green'
+                      ? styles.statusGreenText
+                      : statusMeta.tone === 'blue'
+                      ? styles.statusBlueText
+                      : statusMeta.tone === 'red'
+                      ? styles.statusRedText
+                      : null
+                  ]}
+                >
+                  {statusMeta.label}
+                </Text>
+              </View>
+            );
+          })()}
+          <Text style={[styles.refText, { flexShrink: 0, marginLeft: 8 }]} numberOfLines={1}>
+            {reference}
+          </Text>
         </View>
 
         {/* Provider Profile & Call Row */}
@@ -1518,12 +1523,15 @@ const createStyles = (colors, isDark) => StyleSheet.create({
   statusBadgeYellow: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 1,
+    minHeight: 24,
     backgroundColor: isDark ? '#2D2314' : '#FEF3C7',
     borderWidth: 1,
     borderColor: isDark ? '#4A3B18' : '#FCD34D',
     borderRadius: 12,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
     gap: 5
   },
   statusYellowDot: {
@@ -1533,8 +1541,11 @@ const createStyles = (colors, isDark) => StyleSheet.create({
     backgroundColor: '#F59E0B'
   },
   statusYellowText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '600',
+    lineHeight: 14,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
     color: isDark ? '#FBBF24' : '#B45309'
   },
   refText: {
