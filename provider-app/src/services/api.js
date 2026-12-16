@@ -434,6 +434,10 @@ export const providerServiceAreaRadiusApi = {
 };
 
 export const negotiationApi = {
+  createOffer: async (payload) => {
+    const response = await api.post('/negotiations/offer', payload);
+    return response.data;
+  },
   getMyNegotiations: async (params = {}) => {
     const response = await api.get('/negotiations/provider', { params });
     return response.data;

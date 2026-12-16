@@ -9,6 +9,7 @@ const ServiceArea = require('../models/ServiceArea');
 const ServiceTag = require('../models/ServiceTag');
 const User = require('../models/User');
 const Notification = require('../models/Notification');
+const PriceNegotiation = require('../models/PriceNegotiation');
 const paymentService = require('./paymentService');
 const notificationService = require('./notificationService');
 const serviceRadiusService = require('./serviceRadiusService');
@@ -1154,6 +1155,12 @@ const getProviderBookingById = async (userId, bookingId) => {
 
   const bookingDoc = await Booking.findById(bookingId)
     .populate('service')
+    .populate('category', 'name slug allowNegotiation minNegotiationPrice')
+    .populate('provider', 'businessName acceptsNegotiation')
+    .populate(
+      'negotiation',
+      'negotiationReference status originalListedPrice minAllowedPrice currentOfferAmount currentOfferedBy finalAgreedPrice counterRoundsUsed maxCounterRounds expiresAt offers'
+    )
     .populate({
       path: 'customer',
       populate: { path: 'user', select: 'name email' }
@@ -1166,7 +1173,8 @@ const getProviderBookingById = async (userId, bookingId) => {
   }
 
   // Authorization check: assigned or candidate
-  const isAssigned = bookingDoc.provider && bookingDoc.provider.toString() === provider._id.toString();
+  const assignedProviderId = bookingDoc.provider?._id || bookingDoc.provider;
+  const isAssigned = assignedProviderId && assignedProviderId.toString() === provider._id.toString();
   const isCandidate =
     !bookingDoc.provider &&
     (bookingDoc.candidateProviders?.some((c) => c.toString() === provider._id.toString()) ||
@@ -1179,6 +1187,7 @@ const getProviderBookingById = async (userId, bookingId) => {
   }
 
   const booking = bookingDoc.toObject();
+  booking.providerAcceptsNegotiation = provider.acceptsNegotiation !== false;
 
   // CRITICAL PRIVACY & SECURITY ENFORCEMENT:
   // Customer phone number is STRICTLY accessible ONLY AFTER the authenticated provider

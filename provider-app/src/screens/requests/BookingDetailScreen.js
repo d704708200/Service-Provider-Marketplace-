@@ -17,6 +17,7 @@ import { bookingApi } from '../../services/api';
 import { useRequests } from '../../context/RequestContext';
 import { Header, Card, Badge, Button, LoadingScreen, ErrorView } from '../../components/common';
 import CancelBookingModal from '../../components/booking/CancelBookingModal';
+import ProviderNegotiationModal from '../../components/booking/ProviderNegotiationModal';
 import { getProviderBookingStatusMeta } from '../../utils/bookingStatus';
 import { spacing, typography, borderRadius, shadows } from '../../theme';
 
@@ -34,6 +35,7 @@ export default function BookingDetailScreen({ route, navigation }) {
   const [showPartsModal, setShowPartsModal] = useState(false);
   const [partsList, setPartsList] = useState([]);
   const [partsSubmitting, setPartsSubmitting] = useState(false);
+  const [showNegotiationModal, setShowNegotiationModal] = useState(false);
 
   // Service Team Size state
   const [showTeamModal, setShowTeamModal] = useState(false);
@@ -639,6 +641,129 @@ export default function BookingDetailScreen({ route, navigation }) {
             <Text style={styles.metaVal}>{scheduleText}</Text>
           </View>
         </Card>
+
+        {/* Price Negotiation / Bargaining Card */}
+        {(() => {
+          const negObj =
+            booking.negotiation && typeof booking.negotiation === 'object' ? booking.negotiation : null;
+          const isCategoryOrServiceEligible = Boolean(
+            booking.category?.allowNegotiation || booking.service?.allowNegotiation || negObj
+          );
+          const providerAccepts =
+            booking.providerAcceptsNegotiation !== false &&
+            booking.provider?.acceptsNegotiation !== false;
+          const canBargainNow =
+            ['pending', 'accepted'].includes(booking.status) && booking.paymentStatus !== 'paid';
+
+          if (!isCategoryOrServiceEligible || !providerAccepts || (!canBargainNow && !negObj)) {
+            return null;
+          }
+
+          const listedPrice =
+            negObj?.originalListedPrice ||
+            booking.originalServicePrice ||
+            booking.pricing?.basePrice ||
+            booking.service?.price ||
+            0;
+          const agreedOrOfferPrice =
+            negObj?.finalAgreedPrice || booking.negotiatedPrice || negObj?.currentOfferAmount || null;
+          const roundsRemaining = negObj
+            ? Math.max(0, (negObj.maxCounterRounds || 3) - (negObj.counterRoundsUsed || 0))
+            : 3;
+          const negStatusLabel =
+            negObj?.status === 'pending_provider'
+              ? 'Awaiting Your Response'
+              : negObj?.status === 'pending_customer'
+              ? 'Awaiting Customer'
+              : negObj?.status === 'accepted'
+              ? 'Agreed'
+              : negObj?.status
+              ? negObj.status.toUpperCase()
+              : 'ELIGIBLE';
+          const negBadgeVariant =
+            negObj?.status === 'accepted'
+              ? 'success'
+              : negObj?.status === 'pending_provider'
+              ? 'warning'
+              : negObj?.status === 'rejected'
+              ? 'danger'
+              : 'primary';
+
+          return (
+            <Card style={styles.card}>
+              <View style={styles.partsHeaderRow}>
+                <View style={{ flex: 1, minWidth: 0, marginRight: 8 }}>
+                  <Text style={styles.sectionTitle}>Negotiate Price</Text>
+                  <Text style={styles.sectionSubtitle}>
+                    {negObj
+                      ? `Offer history • ${roundsRemaining} counter rounds remaining`
+                      : 'Send or respond to a price offer before work starts'}
+                  </Text>
+                </View>
+                <View style={{ flexShrink: 0 }}>
+                  <Badge label={negStatusLabel} variant={negBadgeVariant} size="sm" />
+                </View>
+              </View>
+
+              <View
+                style={{
+                  marginTop: 10,
+                  padding: 12,
+                  borderRadius: 10,
+                  backgroundColor: isDark ? '#1A162B' : '#F5F3FF',
+                  borderWidth: 1,
+                  borderColor: isDark ? '#2D2845' : '#DDD6FE',
+                  gap: 6
+                }}
+              >
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Text style={{ fontSize: 12, color: colors.textSecondary }}>Original Listed Price</Text>
+                  <Text style={{ fontSize: 14, fontWeight: '700', color: colors.textPrimary }}>
+                    ₹{Number(listedPrice).toLocaleString('en-IN')}
+                  </Text>
+                </View>
+
+                {agreedOrOfferPrice ? (
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <Text style={{ fontSize: 12, color: colors.textSecondary }}>
+                      {negObj?.status === 'accepted' || booking.isNegotiated ? 'Final Agreed Price' : 'Latest Offer'}
+                    </Text>
+                    <Text style={{ fontSize: 15, fontWeight: '800', color: '#8B5CF6' }}>
+                      ₹{Number(agreedOrOfferPrice).toLocaleString('en-IN')}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+
+              {(canBargainNow || negObj) && (
+                <TouchableOpacity
+                  onPress={() => setShowNegotiationModal(true)}
+                  activeOpacity={0.85}
+                  style={{
+                    marginTop: 12,
+                    backgroundColor: '#7C3AED',
+                    paddingVertical: 11,
+                    paddingHorizontal: 14,
+                    borderRadius: 10,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8
+                  }}
+                >
+                  <Ionicons name="pricetags-outline" size={16} color="#FFFFFF" />
+                  <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '700' }}>
+                    {negObj?.status === 'pending_provider'
+                      ? 'Respond to Offer'
+                      : negObj
+                      ? 'View Negotiation'
+                      : 'Make Price Offer'}
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </Card>
+          );
+        })()}
 
         {/* Service Team Size Card */}
         <Card style={styles.card}>
@@ -1338,6 +1463,16 @@ export default function BookingDetailScreen({ route, navigation }) {
       )}
 
       {/* Team Size Configuration Modal */}
+      <ProviderNegotiationModal
+        visible={showNegotiationModal}
+        onClose={() => setShowNegotiationModal(false)}
+        booking={booking}
+        existingNegotiation={
+          booking.negotiation && typeof booking.negotiation === 'object' ? booking.negotiation : null
+        }
+        onNegotiationUpdated={() => fetchDetail()}
+      />
+
       {showTeamModal && (
         <View style={styles.modalOverlay}>
           <View style={[styles.modalContainer, { maxHeight: '90%' }]}>

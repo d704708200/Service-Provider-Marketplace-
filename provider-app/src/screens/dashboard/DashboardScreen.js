@@ -438,79 +438,96 @@ export default function DashboardScreen({ navigation }) {
           </View>
 
           <View style={styles.quickGrid}>
-            <TouchableOpacity
-              style={styles.quickActionCard}
-              onPress={() => navigation.navigate('RequestsTab')}
-              activeOpacity={0.7}
-            >
-              <View style={styles.quickIconCircle}>
-                <Ionicons name="notifications-outline" size={20} color={isDark ? '#A78BFA' : colors.primary} />
+            {[
+              [
+                {
+                  key: 'requests',
+                  title: 'Incoming Requests',
+                  subtitle: 'Review requests',
+                  icon: 'notifications-outline',
+                  route: 'RequestsTab',
+                  badge: pendingRequests.length,
+                },
+                {
+                  key: 'bookings',
+                  title: 'Bookings',
+                  subtitle: 'Track active jobs',
+                  icon: 'calendar-outline',
+                  route: 'HistoryTab',
+                },
+                {
+                  key: 'services',
+                  title: 'My Services',
+                  subtitle: 'Rates & catalog',
+                  icon: 'pricetag-outline',
+                  route: 'ServicesTab',
+                },
+              ],
+              [
+                {
+                  key: 'wallet',
+                  title: 'My Wallet',
+                  subtitle: 'Payout & history',
+                  icon: 'wallet-outline',
+                  route: 'Wallet',
+                },
+                {
+                  key: 'schedule',
+                  title: 'Schedule',
+                  subtitle: 'Working hours',
+                  icon: 'time-outline',
+                  route: 'Availability',
+                },
+                {
+                  key: 'negotiations',
+                  title: 'Negotiations',
+                  subtitle: 'Price offers',
+                  icon: 'pricetags-outline',
+                  route: 'Negotiations',
+                  badge: pendingNegotiationsCount,
+                },
+              ],
+            ].map((row, rowIndex) => (
+              <View key={`quick-row-${rowIndex}`} style={styles.quickRow}>
+                {row.map((action) => (
+                  <TouchableOpacity
+                    key={action.key}
+                    style={styles.quickActionCard}
+                    onPress={() => navigation.navigate(action.route)}
+                    activeOpacity={0.7}
+                  >
+                    {action.badge > 0 && (
+                      <View style={styles.quickActionBadge}>
+                        <Text style={styles.quickActionBadgeText}>
+                          {action.badge > 99 ? '99+' : action.badge}
+                        </Text>
+                      </View>
+                    )}
+                    <View style={styles.quickIconCircle}>
+                      <Ionicons
+                        name={action.icon}
+                        size={20}
+                        color={isDark ? '#A78BFA' : colors.primary}
+                      />
+                    </View>
+                    <Text
+                      style={styles.quickActionTitle}
+                      numberOfLines={2}
+                      ellipsizeMode="tail"
+                    >
+                      {action.title}
+                    </Text>
+                    <Text
+                      style={styles.quickActionSub}
+                      numberOfLines={1}
+                      ellipsizeMode="tail"
+                    >
+                      {action.subtitle}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
               </View>
-              <Text style={styles.quickActionTitle}>Incoming</Text>
-              <Text style={styles.quickActionSub}>Review requests</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.quickActionCard}
-              onPress={() => navigation.navigate('HistoryTab')}
-              activeOpacity={0.7}
-            >
-              <View style={styles.quickIconCircle}>
-                <Ionicons name="calendar-outline" size={20} color={isDark ? '#A78BFA' : colors.primary} />
-              </View>
-              <Text style={styles.quickActionTitle}>Bookings</Text>
-              <Text style={styles.quickActionSub}>Track active jobs</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.quickActionCard}
-              onPress={() => navigation.navigate('ServicesTab')}
-              activeOpacity={0.7}
-            >
-              <View style={styles.quickIconCircle}>
-                <Ionicons name="pricetag-outline" size={20} color={isDark ? '#A78BFA' : colors.primary} />
-              </View>
-              <Text style={styles.quickActionTitle}>My Services</Text>
-              <Text style={styles.quickActionSub}>Rates & catalog</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.quickActionCard}
-              onPress={() => navigation.navigate('Wallet')}
-              activeOpacity={0.7}
-            >
-              <View style={styles.quickIconCircle}>
-                <Ionicons name="wallet-outline" size={20} color={isDark ? '#A78BFA' : colors.primary} />
-              </View>
-              <Text style={styles.quickActionTitle}>My Wallet</Text>
-              <Text style={styles.quickActionSub}>Payout & history</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.quickActionCard}
-              onPress={() => navigation.navigate('Availability')}
-              activeOpacity={0.7}
-            >
-              <View style={styles.quickIconCircle}>
-                <Ionicons name="time-outline" size={20} color={isDark ? '#A78BFA' : colors.primary} />
-              </View>
-              <Text style={styles.quickActionTitle}>Schedule</Text>
-              <Text style={styles.quickActionSub}>Working hours</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.quickActionCard}
-              onPress={() => navigation.navigate('Negotiations')}
-              activeOpacity={0.7}
-            >
-              <View style={styles.quickIconCircle}>
-                <Ionicons name="pricetags-outline" size={20} color={isDark ? '#A78BFA' : colors.primary} />
-              </View>
-              <Text style={styles.quickActionTitle}>
-                Negotiations{pendingNegotiationsCount > 0 ? ` (${pendingNegotiationsCount})` : ''}
-              </Text>
-              <Text style={styles.quickActionSub}>Price offers</Text>
-            </TouchableOpacity>
+            ))}
           </View>
         </View>
 
@@ -910,17 +927,42 @@ const createStyles = (colors, isDark) => StyleSheet.create({
     fontWeight: '600'
   },
   quickGrid: {
+    gap: 10
+  },
+  quickRow: {
     flexDirection: 'row',
     gap: 10
   },
   quickActionCard: {
     flex: 1,
+    minWidth: 0,
+    minHeight: 112,
     backgroundColor: colors.card,
     borderRadius: 14,
-    padding: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 8,
     borderWidth: 1,
     borderColor: colors.border,
-    alignItems: 'center'
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative'
+  },
+  quickActionBadge: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: '#EF4444',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 5
+  },
+  quickActionBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#FFFFFF'
   },
   quickIconCircle: {
     width: 38,
@@ -931,18 +973,25 @@ const createStyles = (colors, isDark) => StyleSheet.create({
     borderColor: isDark ? '#362A5A' : '#DDD6FE',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 6
+    marginBottom: 8
   },
   quickActionTitle: {
     fontSize: 12,
+    lineHeight: 15,
     fontWeight: '700',
     color: colors.textPrimary,
-    marginBottom: 2
+    textAlign: 'center',
+    flexShrink: 1,
+    minWidth: 0,
+    marginBottom: 3
   },
   quickActionSub: {
     fontSize: 10,
+    lineHeight: 13,
     color: colors.textSecondary,
-    textAlign: 'center'
+    textAlign: 'center',
+    flexShrink: 1,
+    minWidth: 0
   },
   emptyCard: {
     backgroundColor: colors.card,

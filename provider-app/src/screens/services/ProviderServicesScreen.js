@@ -425,51 +425,57 @@ export default function ProviderServicesScreen({ navigation }) {
       />
 
       {/* Main Tabs Navigation */}
-      <View style={styles.tabContainer}>
-        <TouchableOpacity
-          style={[styles.tabButton, activeTab === 'tags' && styles.tabButtonActive]}
-          onPress={() => setActiveTab('tags')}
-          activeOpacity={0.8}
+      <View style={styles.tabBarWrapper}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.tabContainer}
         >
-          <Ionicons
-            name="pricetags"
-            size={16}
-            color={activeTab === 'tags' ? colors.primaryLight : '#71717A'}
-          />
-          <Text style={[styles.tabText, activeTab === 'tags' && styles.tabTextActive]}>
-            Service Tags ({totalSelectedTags})
-          </Text>
-        </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.tabButton, activeTab === 'tags' && styles.tabButtonActive]}
+            onPress={() => setActiveTab('tags')}
+            activeOpacity={0.8}
+          >
+            <Ionicons
+              name="pricetags"
+              size={15}
+              color={activeTab === 'tags' ? colors.primaryLight : '#71717A'}
+            />
+            <Text numberOfLines={1} style={[styles.tabText, activeTab === 'tags' && styles.tabTextActive]}>
+              Service Tags ({totalSelectedTags})
+            </Text>
+          </TouchableOpacity>
 
-        <TouchableOpacity
-          style={[styles.tabButton, activeTab === 'areas' && styles.tabButtonActive]}
-          onPress={() => setActiveTab('areas')}
-          activeOpacity={0.8}
-        >
-          <Ionicons
-            name="compass"
-            size={16}
-            color={activeTab === 'areas' ? colors.primaryLight : '#71717A'}
-          />
-          <Text style={[styles.tabText, activeTab === 'areas' && styles.tabTextActive]}>
-            Service Area ({serviceAreaServices.filter((s) => s.isConfigured).length})
-          </Text>
-        </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.tabButton, activeTab === 'areas' && styles.tabButtonActive]}
+            onPress={() => setActiveTab('areas')}
+            activeOpacity={0.8}
+          >
+            <Ionicons
+              name="compass"
+              size={15}
+              color={activeTab === 'areas' ? colors.primaryLight : '#71717A'}
+            />
+            <Text numberOfLines={1} style={[styles.tabText, activeTab === 'areas' && styles.tabTextActive]}>
+              Service Area ({serviceAreaServices.filter((s) => s.isConfigured).length})
+            </Text>
+          </TouchableOpacity>
 
-        <TouchableOpacity
-          style={[styles.tabButton, activeTab === 'legacy' && styles.tabButtonActive]}
-          onPress={() => setActiveTab('legacy')}
-          activeOpacity={0.8}
-        >
-          <Ionicons
-            name="briefcase"
-            size={16}
-            color={activeTab === 'legacy' ? colors.primaryLight : '#71717A'}
-          />
-          <Text style={[styles.tabText, activeTab === 'legacy' && styles.tabTextActive]}>
-            Custom Services ({legacyServices.length})
-          </Text>
-        </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.tabButton, activeTab === 'legacy' && styles.tabButtonActive]}
+            onPress={() => setActiveTab('legacy')}
+            activeOpacity={0.8}
+          >
+            <Ionicons
+              name="briefcase"
+              size={15}
+              color={activeTab === 'legacy' ? colors.primaryLight : '#71717A'}
+            />
+            <Text numberOfLines={1} style={[styles.tabText, activeTab === 'legacy' && styles.tabTextActive]}>
+              Custom Services ({legacyServices.length})
+            </Text>
+          </TouchableOpacity>
+        </ScrollView>
       </View>
 
       {loading ? (
@@ -931,13 +937,13 @@ export default function ProviderServicesScreen({ navigation }) {
           }
         >
           <View style={styles.legacyHeaderBar}>
-            <View>
+            <View style={{ flex: 1, minWidth: 0, marginRight: 10 }}>
               <Text style={styles.legacyHeaderTitle}>Custom Service Offerings</Text>
               <Text style={styles.legacyHeaderSub}>
                 Self-defined rate cards and specialty packages
               </Text>
             </View>
-            <TouchableOpacity style={styles.legacyAddBtn} onPress={handleOpenAddLegacy}>
+            <TouchableOpacity style={styles.legacyAddBtn} onPress={handleOpenAddLegacy} activeOpacity={0.85}>
               <Ionicons name="add" size={18} color="#FFFFFF" />
               <Text style={styles.legacyAddBtnText}>Add Service</Text>
             </TouchableOpacity>
@@ -958,7 +964,7 @@ export default function ProviderServicesScreen({ navigation }) {
             legacyServices.map((srv) => (
               <View key={srv._id} style={styles.legacyServiceCard}>
                 <View style={styles.legacyServiceTop}>
-                  <View style={{ flex: 1 }}>
+                  <View style={{ flex: 1, minWidth: 0, marginRight: 10 }}>
                     <Text style={styles.legacyServiceName}>{srv.name}</Text>
                     <Text style={styles.legacyServiceCat}>
                       {srv.category?.name || 'General Service'} • {srv.durationMinutes || 60} mins
@@ -968,7 +974,7 @@ export default function ProviderServicesScreen({ navigation }) {
                 </View>
 
                 {srv.description ? (
-                  <Text style={styles.legacyServiceDesc} numberOfLines={2}>
+                  <Text style={styles.legacyServiceDesc} numberOfLines={3}>
                     {srv.description}
                   </Text>
                 ) : null}
@@ -1200,24 +1206,28 @@ const createStyles = (colors, isDark) => StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background
   },
-  tabContainer: {
-    flexDirection: 'row',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+  tabBarWrapper: {
     backgroundColor: colors.card,
     borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-    gap: spacing.sm
+    borderBottomColor: colors.border
+  },
+  tabContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    gap: 8
   },
   tabButton: {
-    flex: 1,
+    flexShrink: 0,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    paddingVertical: 10,
-    borderRadius: 8,
-    backgroundColor: isDark ? colors.cardSecondary : colors.cardSecondary
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 10,
+    backgroundColor: colors.cardSecondary
   },
   tabButtonActive: {
     backgroundColor: isDark ? 'rgba(124, 58, 237, 0.18)' : 'rgba(124, 58, 237, 0.12)',
@@ -1225,8 +1235,9 @@ const createStyles = (colors, isDark) => StyleSheet.create({
     borderColor: colors.primary
   },
   tabText: {
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '600',
+    includeFontPadding: false,
     color: colors.textSecondary
   },
   tabTextActive: {
@@ -1621,12 +1632,13 @@ const createStyles = (colors, isDark) => StyleSheet.create({
     marginTop: 2
   },
   legacyAddBtn: {
+    flexShrink: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
     backgroundColor: colors.primary,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
     borderRadius: 8
   },
   legacyAddBtnText: {
@@ -1636,28 +1648,30 @@ const createStyles = (colors, isDark) => StyleSheet.create({
   },
   legacyServiceCard: {
     backgroundColor: colors.card,
-    borderRadius: 12,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: colors.border,
-    padding: spacing.md,
-    marginBottom: spacing.sm
+    padding: 14,
+    marginBottom: 12
   },
   legacyServiceTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'flex-start'
+    alignItems: 'flex-start',
+    gap: 8
   },
   legacyServiceName: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '700',
     color: colors.textPrimary
   },
   legacyServiceCat: {
     fontSize: 11,
     color: colors.textSecondary,
-    marginTop: 2
+    marginTop: 3
   },
   legacyServicePrice: {
+    flexShrink: 0,
     fontSize: 16,
     fontWeight: '800',
     color: '#10B981'
